@@ -151,3 +151,16 @@ details.rule{border-top:1px solid var(--line);padding-top:8px}
 details.rule summary{cursor:pointer;font-family:var(--f-disp);font-size:1rem}
 details.rule p{margin:6px 0 0}
 .stat em{display:block;font-style:normal;font-size:.68rem;color:var(--ok)}
+
+/* 개인정보 처리방침 */
+.foot{text-align:center}
+.linkbtn{background:none;border:0;color:var(--ink-2);font:inherit;font-size:.9rem;text-decoration:underline;padding:12px;min-height:44px;cursor:pointer}
+.policy{font-size:.9rem;overflow-wrap:anywhere}
+.policy h3{font-family:var(--f-disp);font-weight:400;font-size:1.05rem;margin:20px 0 6px}
+.policy p,.policy ul,.policy ol{margin:0 0 8px}
+.policy ul,.policy ol{padding-left:1.3em}
+.policy code{font-size:.85em;background:var(--bg);padding:1px 4px;border-radius:4px}
+.policy .tbl{overflow-x:auto;margin:0 0 8px}
+.policy table{border-collapse:collapse;font-size:.82rem}
+.policy th,.policy td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;min-width:3.5em}
+.policy th{background:var(--bg)}

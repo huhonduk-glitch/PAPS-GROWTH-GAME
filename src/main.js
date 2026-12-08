@@ -18,6 +18,8 @@ import { draw } from './draw.js';
 import { load, save as store, clear, saveKeep, loadKeep } from './storage.js';
 import { readCode, codeError, measuredText } from './pelog.js';
 import { showDemoButtons } from './demo.js';
+import { mdToHtml } from './privacy.js';
+import privacyMd from '../portfolio/privacy.md?raw';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -283,9 +285,9 @@ function chips(box, items, isOn, onTap) {
 function syncChips() { chipSets.forEach(box => [...box.children].forEach(b => b._sync())); }
 
 /* ---------- 화면 ---------- */
-const PANELS = { infoPanel: () => renderInfo(), dexPanel: () => renderDex(), shopPanel: () => renderShop() };
+const PANELS = { infoPanel: () => renderInfo(), dexPanel: () => renderDex(), shopPanel: () => renderShop(), privacyPanel: () => { $('privacyBody').innerHTML = mdToHtml(privacyMd); } };
 function openPanel(id) { closePanels(); $(id).hidden = false; $(id).scrollIntoView({ behavior: 'smooth', block: 'start' }); if (PANELS[id]) PANELS[id](); }
-function closePanels() { ['exPanel', 'mealPanel', 'infoPanel', 'dexPanel', 'shopPanel'].forEach(i => $(i).hidden = true); if (S) $('setup').hidden = true; }
+function closePanels() { ['exPanel', 'mealPanel', 'infoPanel', 'dexPanel', 'shopPanel', 'privacyPanel'].forEach(i => $(i).hidden = true); if (S) $('setup').hidden = true; }
 let toastT;
 function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2800); }
 let cheerUntil = 0;
@@ -601,6 +603,7 @@ $('bRemeasure').onclick = () => openSetup('remeasure');
 $('questPhoto').onchange = onQuestPhoto;
 $('kDex').onclick = () => openPanel('dexPanel');
 $('kShop').onclick = () => openPanel('shopPanel');
+$('bPrivacy').onclick = () => openPanel('privacyPanel');
 $('annOk').onclick = () => { $('annModal').hidden = true; showAnniversary(); }; // 남은 기념일이 있으면 이어서
 $('bRestart').onclick = () => { if (confirm('지금 튼튼몬은 새 알로 돌아가요. 도감과 꾸미기 아이템, 코인은 그대로 남아요. 다시 시작할까요?')) { closePanels(); restart(true); } };
 $('bNext').onclick = () => {
@@ -622,4 +625,5 @@ if (S) save();
 $('setup').hidden = !!S;
 render();
 if (hello && !S.pet.sleeping) sayLine(hello);
+if (location.hash === '#privacy') openPanel('privacyPanel'); // 바로 가는 주소: papsgame.vercel.app/#privacy
 setInterval(() => { if (S && S.lastEval < today()) { evaluate(S, today()); save(); render(); } }, 60000);

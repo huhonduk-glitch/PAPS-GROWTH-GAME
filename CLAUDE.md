@@ -20,6 +20,8 @@
 | `src/main.js` | 버튼 연결·화면 그리기 |
 | `src/pelog.js` | PE LOG 연동 코드 읽기 (`PELOG_LINK_FORMAT.md` v1) · 안내 문구. 화면·카메라 코드 없음 — 테스트 `tests/pelog.test.js` |
 | `src/storage.js` | localStorage 저장·불러오기 (막힌 브라우저에서도 안 죽음) |
+| `portfolio/privacy.md` | **개인정보 처리방침 원본** (에듀집 공통틀 제1~12조). 포트폴리오 사이트와 앱 화면(맨 아래 링크 · `/#privacy`)이 같은 글을 씀. 저장·바깥 요청이 바뀌면 이 글도 고칠 것 |
+| `src/privacy.js` | 위 md → 앱 화면 HTML (그 파일에 쓰는 모양만) — 테스트 `tests/privacy.test.js` |
 | `src/style.css` | 모양 |
 | `tests/game.test.js` | 계산 테스트 — `npm test` |
 | `vite.config.js` | 빌드 + PWA(앱 이름·아이콘·오프라인 저장) |
