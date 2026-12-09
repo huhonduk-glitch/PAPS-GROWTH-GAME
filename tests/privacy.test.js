@@ -12,6 +12,9 @@ describe('개인정보 처리방침 원본 (portfolio/privacy.md)', () => {
   it('HTML 태그를 쓰지 않는다 (사이트 · PDF 로 그대로 옮기려고)', () => {
     expect(md).not.toMatch(/<[a-z/]/i);
   });
+  it('채우지 않은 자리({{성명}} 같은 것)가 남지 않는다 (앱 화면에 그대로 보이니까)', () => {
+    expect(md).not.toContain('{{');
+  });
 });
 
 describe('mdToHtml', () => {
