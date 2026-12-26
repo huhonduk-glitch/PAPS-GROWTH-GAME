@@ -1,23 +1,9 @@
-// 튼튼 스팟 계산: QR 글자, 학교 영역, 열리는 시간, 학교 안 확인. 화면·카메라·위치 읽기 코드 없음.
+// 튼튼 스팟 계산: 몹이 나타날 곳, 학교 영역, 열리는 시간, 학교 안 확인. 화면·카메라·위치 읽기 코드 없음.
 import {
-  SPOTS, MOBS, WEEKLY_BOSSES, OPEN_TIMES, HOLIDAY_SPOTS, HOLIDAYS, AREA_MAX_ERROR_M, NEAR_MAX_M, TRUST_ERROR_M,
+  SPOTS, MOBS, WEEKLY_BOSSES, OPEN_TIMES, HOLIDAY_SPOTS, HOLIDAYS, AREA_MAX_ERROR_M, NEAR_MAX_M, TRUST_ERROR_M, WILD_COUNT,
   SPOT_REWARD, SPOT_DAILY_XP_MAX, SPOT_EASY_STAT, MAX_WALK_SPEED_KMH, WALK_LAP_SHARE, WALK_GOAL_M, WALK_DEFAULT_M,
 } from './config/spots.js';
-import { addXp, clamp, dayLog, daysBetween, isBalanced, weekId } from './game.js';
-
-/* ---------- 스팟 QR ---------- */
-const QR_VERSION = 1;
-/** 포스터 QR 에 넣는 글자: 형식 버전과 스팟 id 뿐 */
-export const spotQrText = id => `TTM${QR_VERSION}:${id}`;
-
-/** 결과 {ok:true, spot} 또는 {ok:false, reason:'format'|'version'|'unknown'} */
-export function readSpotQr(text) {
-  const m = /^TTM(\d+):([a-z0-9_]+)$/.exec(String(text || '').trim());
-  if (!m) return { ok: false, reason: 'format' };
-  if (Number(m[1]) !== QR_VERSION) return { ok: false, reason: 'version' };
-  const spot = SPOTS.find(s => s.id === m[2]);
-  return spot ? { ok: true, spot } : { ok: false, reason: 'unknown' };
-}
+import { addXp, clamp, dayLog, dayRnd, daysBetween, isBalanced, weekId } from './game.js';
 
 /* ---------- 학교 영역 · 학교 QR ----------
  * 저장소와 앱 주소가 공개라 좌표를 파일에 넣지 않고 '학교 QR' 글자로만 옮긴다.
@@ -87,7 +73,7 @@ export function distanceTo(poly, [lat, lng]) {
   return inside ? 0 : best;
 }
 /**
- * 지금 자리 판단: 'in' | 'out' | 'exclude'(주차장 등) | 'unknown'(위치를 못 읽었거나 너무 부정확 → QR만으로 엶)
+ * 지금 자리 판단: 'in' | 'out' | 'exclude'(주차장 등) | 'unknown'(위치를 못 읽었거나 너무 부정확 → 그냥 엶)
  * pos: {lat, lng, accuracy(m)} 또는 null. 건물 안은 오차가 크므로 경계 가까이는 안으로 봐 준다
  */
 export function placeCheck(area, pos) {
@@ -130,6 +116,18 @@ export function openSpot(S, day, id) {
   if (openedToday(S, day).includes(id)) return false;
   const L = dayLog(S, day); L.spots = [...(L.spots || []), id];
   return true;
+}
+/**
+ * 지금 몹이 나타난 스팟 id 들. 여는 시간이 바뀔 때마다 자리가 바뀌고, 같은 시간에는 다시 열어도 그대로다.
+ * S.luck(학생마다 다른 수)로 섞어 모두가 한곳에 몰리지 않게 함. 오늘 이미 만난 곳은 빼고, 미션이 남은 곳이 있으면 그만큼 덜 나온다.
+ * demo: 시간 검사 없이 10분마다 바뀜
+ */
+export function wildSpots(S, day, min, { demo = false, ...opt } = {}) {
+  const met = openedToday(S, day), left = met.length - beatenToday(S, day).length;
+  const slot = p => (demo ? String(Math.floor(min / 10)) : (spotTimes(p, day, opt).find(([a, b]) => mins(a) <= min && min < mins(b)) || [])[0]);
+  return SPOTS.filter(p => slot(p) && !met.includes(p.id))
+    .map(p => ({ id: p.id, r: dayRnd(`${day}|${slot(p)}|${S.luck || 0}|${p.id}`)() }))
+    .sort((a, b) => a.r - b.r).slice(0, Math.max(0, WILD_COUNT - left)).map(x => x.id);
 }
 /** 오늘 급식을 균형식으로 인증했나 */
 export const schoolMealDone = (S, day) => ((S.logs[day] || {}).meals || []).some(m => m.place === '급식' && isBalanced(m));

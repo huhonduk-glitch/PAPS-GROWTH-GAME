@@ -1,8 +1,8 @@
-// 선생님 설정 도구 (?demo 주소에서만 불러옴): 학교 영역 등록 · 스팟 QR 포스터.
+// 선생님 설정 도구 (?demo 주소에서만 불러옴): 학교 영역 등록 · 학교 QR.
 // 위치는 선생님이 [현재 위치 추가]를 누를 때만 읽고, 이 탭(sessionStorage)에만 둔다. 아무 데도 보내지 않는다.
 import qrcode from 'qrcode-generator';
-import { SPOTS, AREA_MAX_ERROR_M } from './config/spots.js';
-import { AREA_KINDS, emptyAreas, addPoint, makeSchoolCode, readSchoolCode, spotQrText } from './spots.js';
+import { AREA_MAX_ERROR_M } from './config/spots.js';
+import { AREA_KINDS, emptyAreas, addPoint, makeSchoolCode, readSchoolCode } from './spots.js';
 import { draw, W, H } from './draw.js';
 import { makeClassQr, badQuest } from './classqr.js';
 import { todayKey, fromMin, addDay } from './game.js';
@@ -67,7 +67,7 @@ function undo() {
 }
 
 const LINES = ['wind', 'rock', 'flower', 'spark', 'light'];
-/** 포스터 한 장. level Q: 조금 상하거나 가려져도 읽힘 / M: 글자가 많은 학교 QR 을 덜 촘촘하게 */
+/** 인쇄할 한 장. level M: 글자가 많은 학교 QR 을 덜 촘촘하게 */
 function poster(title, text, level, lines) {
   const qr = qrcode(0, level); qr.addData(text); qr.make();
   return `<section class="poster"><p class="ptop">튼튼 스팟</p><h2>${title}</h2><canvas width="${W}" height="${H}" aria-hidden="true"></canvas>
@@ -81,8 +81,6 @@ function showPosters(html) {
   $('bPosterPrint').hidden = false;
   $('posters').scrollIntoView({ behavior: 'smooth' });
 }
-const spotPosters = () => showPosters(SPOTS.map(s =>
-  poster(`${s.icon} ${s.name}`, spotQrText(s.id), 'Q', ['튼튼몬 앱에서 QR을 찍어요', '멈춰 서서 찍어요 · 지나가는 사람을 살펴요'])).join(''));
 const schoolPoster = () => showPosters(poster('🏫 학교 QR', makeSchoolCode(areas).code, 'M', ['처음 한 번만 찍어요', '사진으로 돌리거나 인터넷에 올리지 않아요']));
 
 function loadCode() {
@@ -127,7 +125,6 @@ export function initTeacher() {
   };
   $('bAreaLoad').onclick = loadCode;
   $('bSchoolQr').onclick = schoolPoster;
-  $('bPoster').onclick = spotPosters;
   $('bPosterPrint').onclick = () => window.print();
   render();
 }

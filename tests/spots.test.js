@@ -1,10 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import qrcode from 'qrcode-generator';
-import jsQR from 'jsqr';
-import { SPOTS, MOBS, WEEKLY_BOSSES, OPEN_TIMES, HOLIDAY_SPOTS, SPOT_REWARD, SPOT_DAILY_XP_MAX } from '../src/config/spots.js';
+import { SPOTS, MOBS, WEEKLY_BOSSES, OPEN_TIMES, HOLIDAY_SPOTS, SPOT_REWARD, SPOT_DAILY_XP_MAX, WILD_COUNT } from '../src/config/spots.js';
 import {
-  spotQrText, readSpotQr, emptyAreas, addPoint, makeSchoolCode, readSchoolCode, distanceTo, placeCheck,
+  wildSpots, emptyAreas, addPoint, makeSchoolCode, readSchoolCode, distanceTo, placeCheck,
   spotTimes, isOpen, spotsReady, encounter, openSpot, openedToday,
   isEasy, beatSpot, beatenToday, lapGoal, addWalk,
 } from '../src/spots.js';
@@ -34,24 +32,28 @@ describe('스팟 목록', () => {
   });
 });
 
-describe('스팟 QR', () => {
-  it('포스터 QR 그림을 실제로 읽으면 그 스팟', () => {
-    SPOTS.forEach(s => {
-      const qr = qrcode(0, 'Q'); qr.addData(spotQrText(s.id)); qr.make();
-      const n = qr.getModuleCount(), k = 4, w = (n + 8) * k, px = new Uint8ClampedArray(w * w * 4).fill(255);
-      for (let y = 0; y < n * k; y++) for (let x = 0; x < n * k; x++) {
-        if (qr.isDark(Math.floor(y / k), Math.floor(x / k))) px.fill(0, ((y + 4 * k) * w + x + 4 * k) * 4, ((y + 4 * k) * w + x + 4 * k) * 4 + 3);
-      }
-      expect(readSpotQr(jsQR(px, w, w).data)).toEqual({ ok: true, spot: s });
-    });
+describe('몹이 나타나는 곳 (무작위)', () => {
+  const d = '2026-12-23', opt = { times: { break: [['09:50', '10:00'], ['10:50', '11:00']], lunch: [], after: [], dorm: [['20:00', '21:00']], holiday: [['09:00', '17:00']] }, holidays: [] };
+  const who = luck => Object.assign(newState(newPet('튼튼이', statsFromInputs({ cardio: 3, strength: 3, flex: 3, power: 3, height: 160 }), d), d, 0), { luck });
+  it('여는 시간에만, 두 곳, 같은 시간에는 그대로', () => {
+    const S = who(7), a = wildSpots(S, d, 590, opt);
+    expect(a.length).toBe(WILD_COUNT); expect(a).not.toContain('dorm'); expect(wildSpots(S, d, 599, opt)).toEqual(a);
+    expect(wildSpots(S, d, 600, opt)).toEqual([]); expect(wildSpots(S, d, 1210, opt)).toEqual(['dorm']);
+    expect(wildSpots(S, '2026-12-26', 600, opt)).toEqual(['field']);
   });
-  it('다른 QR 은 거절', () => {
-    expect(readSpotQr('ABSH-SU4').reason).toBe('format');
-    expect(readSpotQr('https://example.com').reason).toBe('format');
-    expect(readSpotQr(null).reason).toBe('format');
-    expect(readSpotQr('TTM2:gym').reason).toBe('version');
-    expect(readSpotQr('TTM1:parking').reason).toBe('unknown');
+  it('학생마다 · 시간마다 달라서 한곳에 몰리지 않음', () => {
+    const n = {}; let moved = 0;
+    for (let i = 1; i <= 600; i++) { const a = wildSpots(who(i), d, 590, opt); a.forEach(id => { n[id] = (n[id] || 0) + 1; }); if (wildSpots(who(i), d, 650, opt).join() !== a.join()) moved++; }
+    expect(Object.keys(n).length).toBe(6); Object.values(n).forEach(c => { expect(c).toBeGreaterThan(140); expect(c).toBeLessThan(260); }); // 고르면 200
+    expect(moved).toBeGreaterThan(500);
   });
+  it('만나고 미션이 남으면 덜 나오고, 물리치면 다른 곳에 새로 나옴', () => {
+    const S = who(7), [a, b] = wildSpots(S, d, 590, opt);
+    openSpot(S, d, a); expect(wildSpots(S, d, 590, opt)).toEqual([b]);
+    S.logs[d].beaten = [a]; const next = wildSpots(S, d, 590, opt);
+    expect(next.length).toBe(2); expect(next).toContain(b); expect(next).not.toContain(a);
+  });
+  it('체험 주소는 시간을 보지 않음', () => expect(wildSpots(who(1), d, 100, { demo: true }).length).toBe(WILD_COUNT));
 });
 
 // 좌표는 모두 지어낸 바다 위 값 (실제 학교 아님)
@@ -111,7 +113,7 @@ describe('학교 안 확인', () => {
     expect(at(10.0002, 20.0002)).toBe('exclude');
     expect(at(10.0002, 20.0002, 60)).toBe('in');
   });
-  it('위치 거부·너무 부정확 → QR만으로', () => {
+  it('위치 거부·너무 부정확 → 그냥 엶', () => {
     expect(placeCheck(area, null)).toBe('unknown');
     expect(at(9.9, 20, 3000)).toBe('unknown');
     expect(at(9.9, 20, NaN)).toBe('unknown');

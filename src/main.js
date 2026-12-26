@@ -18,7 +18,7 @@ import { draw } from './draw.js';
 import { load, save as store, clear, saveKeep, loadKeep, saveSchool, loadSchool } from './storage.js';
 import { SPOTS, MOBS } from './config/spots.js';
 import {
-  readSpotQr, readSchoolCode, placeCheck, spotTimes, isOpen, spotsReady, encounter, openedToday, openSpot,
+  readSchoolCode, placeCheck, spotTimes, isOpen, spotsReady, encounter, openedToday, openSpot, wildSpots,
   spotOf, isEasy, beatenToday, beatSpot, schoolMealDone, lapGoal, addWalk,
 } from './spots.js';
 import { drawMap } from './map.js';
@@ -305,11 +305,13 @@ function render() {
 const spotsOn = () => spotsReady() || isDemo(location.search);
 const spotMsg = (t, warn = false) => { $('spotMsg').textContent = t; $('spotMsg').classList.toggle('warn', warn); };
 const clockMin = () => new Date().getHours() * 60 + new Date().getMinutes();
-/** 스팟의 지금 상태: beaten 물리침 · fight 열었고 미션 남음 · open 여는 시간 · closed */
+const wildNow = day => wildSpots(S, day, clockMin(), { demo: isDemo(location.search) });
+/** 스팟의 지금 상태: beaten 물리침 · fight 만났고 미션 남음 · open 몹이 나타남 · closed 닫혔거나 몹이 없음 */
 function spotState(p, day) {
   if (beatenToday(S, day).includes(p.id)) return { k: 'beaten', text: '✓ 물리쳤어요' };
   if (openedToday(S, day).includes(p.id)) return { k: 'fight', text: '미션이 남았어요' };
-  if (isOpen(p, day, clockMin())) return { k: 'open', text: '지금 열려 있어요' };
+  if (wildNow(day).includes(p.id)) return { k: 'open', text: '❗ 몹이 나타났어요' };
+  if (isDemo(location.search) || isOpen(p, day, clockMin())) return { k: 'closed', text: '지금은 조용해요' };
   const t = spotTimes(p, day);
   return { k: 'closed', text: t.length ? t.map(x => x.join('~')).join(' · ') : '오늘은 쉬어요' };
 }
@@ -318,10 +320,16 @@ function pickSpot(id) {
   const p = spotOf(id), day = today(), st = spotState(p, day);
   stopWalk();
   if (st.k === 'fight' || st.k === 'beaten') { spotMsg(''); showFound(p, day); }
-  else { $('spotFound').hidden = true; spotMsg(st.k === 'open' ? `${p.name} 스팟이 열려 있어요. 가서 포스터 QR을 찍어요. 뛰지 말고 걸어가요.` : `${p.name}: ${st.text}`); }
+  else if (st.k === 'open') {
+    spotMsg(''); $('spotFound').hidden = false;
+    $('spotFound').innerHTML = `<div class="mob" aria-hidden="true">❗</div><div class="ln">${p.name}에 몹이 숨어 있어요!</div><p class="stopnote">🚶 휴대폰을 내리고 걸어가요. 뛰지 않아요. 도착하면 멈춰 서서 눌러요.</p><button class="btn" id="bArrive" type="button">📍 도착했어요</button>`;
+    $('bArrive').onclick = () => arrive(p);
+  }
+  else { $('spotFound').hidden = true; spotMsg(`${p.name}: ${st.text}`); }
   $('spotMsg').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 function renderSpots() {
+  if (!S.luck) { S.luck = 1 + Math.floor(Math.random() * 1e9); save(); } // 몹이 나타나는 자리를 학생마다 다르게
   const day = today(), all = SPOTS.map(p => ({ p, st: spotState(p, day) }));
   $('spotList').innerHTML = all.map(({ p, st }) => `<div class="spot${CLS[st.k]}"><span class="swatch" aria-hidden="true">${p.icon}</span><b>${p.name}</b>${st.k === 'fight' ? `<button class="btn small" type="button" data-fight="${p.id}">미션 하기</button>` : `<span class="hint">${st.text}</span>`}</div>`).join('');
   const cv = $('mapCv'); cv.width = MAP_W; cv.height = MAP_H + MAP_TOP;
@@ -329,48 +337,40 @@ function renderSpots() {
   $('mapPins').innerHTML = all.map(({ p, st }) => {
     const [x, y] = PINS[p.id], mob = st.k === 'fight' || st.k === 'beaten' ? encounter(p, day).mob : null;
     const at = `left:${x / MAP_W * 100}%;top:${(y + MAP_TOP) / (MAP_H + MAP_TOP) * 100}%`;
-    return `<button class="pin ${st.k}" type="button" style="${at}" data-fight="${p.id}" aria-label="${p.name}, ${st.text}"><i>${mob ? mob.icon : p.icon}</i><span>${st.k === 'beaten' ? '✓ ' : ''}${p.name}</span></button>`;
+    return `<button class="pin ${st.k}" type="button" style="${at}" data-fight="${p.id}" aria-label="${p.name}, ${st.text}"><i>${mob ? mob.icon : st.k === 'open' ? '❗' : p.icon}</i><span>${st.k === 'beaten' ? '✓ ' : ''}${p.name}</span></button>`;
   }).join('');
   $('spotPanel').querySelectorAll('[data-fight]').forEach(b => b.onclick = () => pickSpot(b.dataset.fight));
-  $('spotSchool').textContent = (loadSchool() ? '학교 QR을 등록했어요. 스팟에 붙은 QR을 찍어요.' : '처음 한 번은 선생님이 보여 주는 학교 QR을 찍어요. 그다음부터는 스팟 QR만 찍으면 돼요.')
-    + (isDemo(location.search) ? ' (체험 주소: 시간 검사는 건너뛰어요)' : '');
+  $('spotSchool').textContent = (loadSchool() ? '학교를 등록했어요. 지도에서 몹을 찾아봐요.' : '처음 한 번만 선생님이 보여 주는 학교 QR을 찍어요.')
+    + (isDemo(location.search) ? ' (체험 주소: 시간을 보지 않고, 몹 자리가 10분마다 바뀌어요. 학교 등록 없이도 해 볼 수 있어요)' : '');
 }
-/** 위치를 한 번만 읽음. 거부했거나 못 읽으면 null (QR만으로 열기) */
+/** 위치를 한 번만 읽음. 거부했거나 못 읽으면 null (그냥 열기) */
 const whereAmI = () => new Promise(done => {
   if (!navigator.geolocation) { done(null); return; }
   navigator.geolocation.getCurrentPosition(
     ({ coords: c }) => done({ lat: c.latitude, lng: c.longitude, accuracy: c.accuracy }), () => done(null),
     { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
 });
-const SPOT_QR_FAIL = {
-  format: '튼튼 스팟 QR이 아니에요. 스팟 포스터의 QR을 찍어 주세요.',
-  version: '튼튼몬 앱을 새로 고친 뒤 다시 찍어 주세요.',
-  unknown: '지금은 쓰지 않는 스팟이에요.',
-};
-async function onSpotQr(text) {
-  if (readSchoolCode(text)) {
-    if (!saveSchool(text.trim())) { spotMsg('이 브라우저에서는 저장이 안 돼서 학교를 등록할 수 없어요.', true); return; }
-    spotMsg('우리 학교를 등록했어요! 이제 스팟 QR을 찍어요.'); renderSpots(); return;
+function onSchoolQr(text) {
+  if (!readSchoolCode(text)) { spotMsg('학교 QR이 아니에요. 선생님이 보여 주는 학교 QR을 찍어 주세요.', true); return; }
+  if (!saveSchool(text.trim())) { spotMsg('이 브라우저에서는 저장이 안 돼서 학교를 등록할 수 없어요.', true); return; }
+  spotMsg('우리 학교를 등록했어요! 지도에서 몹을 찾아봐요.'); renderSpots();
+}
+async function arrive(p) {
+  const day = today(), gone = () => { $('spotFound').hidden = true; renderSpots(); spotMsg('몹이 다른 곳으로 갔어요. 지도에서 다시 찾아봐요.', true); };
+  if (!wildNow(day).includes(p.id)) { gone(); return; }
+  const area = readSchoolCode(loadSchool()), onField = p.id === 'field' && area && area.field;
+  if (!area && !isDemo(location.search)) { spotMsg('먼저 학교 QR을 한 번 찍어 주세요. 선생님께 보여 달라고 해요.', true); return; }
+  if (area) {
+    spotMsg('도착했는지 확인하고 있어요…');
+    const mine = S; $('bArrive').disabled = true;
+    const place = placeCheck(onField ? { ...area, school: area.field } : area, await whereAmI());
+    if (S !== mine) return; // 기다리는 동안 새 알로 다시 시작함
+    if ($('bArrive')) $('bArrive').disabled = false;
+    if (place === 'out') { spotMsg(`${onField ? '운동장' : '학교'} 밖에 있는 것 같아요. 도착해서 다시 눌러요.`, true); return; }
+    if (place === 'exclude') { spotMsg('차가 다니는 곳이에요. 안전한 곳으로 옮긴 뒤 다시 눌러요.', true); return; }
+    if (!wildNow(day).includes(p.id)) { gone(); return; }
   }
-  const r = readSpotQr(text);
-  if (!r.ok) { spotMsg(SPOT_QR_FAIL[r.reason], true); return; }
-  const p = r.spot, day = today();
-  if (openedToday(S, day).includes(p.id)) { showFound(p, day); spotMsg('오늘은 이미 연 스팟이에요. 내일 또 만나요.'); return; }
-  if (!isDemo(location.search) && !isOpen(p, day, clockMin())) {
-    const t = spotTimes(p, day);
-    spotMsg(t.length ? `지금은 ${p.name} 스팟이 닫혀 있어요. 여는 시간: ${t.map(x => x.join('~')).join(', ')}` : `오늘은 ${p.name} 스팟이 쉬어요.`, true); return;
-  }
-  const area = readSchoolCode(loadSchool());
-  if (!area) { spotMsg('먼저 학교 QR을 한 번 찍어 주세요. 선생님께 보여 달라고 해요.', true); return; }
-  spotMsg('학교 안인지 확인하고 있어요…');
-  const mine = S; $('bSpotScan').disabled = true;
-  const place = placeCheck(area, await whereAmI());
-  $('bSpotScan').disabled = false;
-  if (S !== mine) return; // 기다리는 동안 새 알로 다시 시작함
-  if (place === 'out') { spotMsg('학교 밖에 있는 것 같아요. 학교 안에서 다시 찍어 주세요.', true); return; }
-  if (place === 'exclude') { spotMsg('차가 다니는 곳이에요. 안전한 곳으로 옮긴 뒤 다시 찍어 주세요.', true); return; }
-  openSpot(S, day, p.id); save(); renderSpots(); showFound(p, day);
-  spotMsg(`${p.name} 스팟을 열었어요!`);
+  openSpot(S, day, p.id); save(); renderSpots(); showFound(p, day); spotMsg('');
   if (navigator.vibrate) navigator.vibrate(200);
 }
 function showFound(p, day) {
@@ -390,7 +390,7 @@ function showFound(p, day) {
 }
 function openSchoolMeal() { openMeal(); sel.place = '급식'; sel.groups = new Set(SCHOOL_LUNCH); syncChips(); renderMealCalc(); }
 function finish(p, day, mission, walked) {
-  if (day !== today()) { spotMsg('날짜가 바뀌었어요. QR을 다시 찍어 주세요.', true); $('spotFound').hidden = true; renderSpots(); return; }
+  if (day !== today()) { spotMsg('날짜가 바뀌었어요. 지도에서 다시 찾아봐요.', true); $('spotFound').hidden = true; renderSpots(); return; }
   const r = beatSpot(S, day, p.id, mission, walked);
   if (!r.ok) return;
   stopWalk(); save(); render(); renderSpots(); showFound(p, day);
@@ -772,7 +772,7 @@ $('kSpot').onclick = () => openPanel('spotPanel');
 $('bAlbum').onclick = () => openPanel('albumPanel');
 $('bClassScan').onclick = () => startScan({ video: $('classVideo'), start: $('bClassScan'), stop: $('bClassStop'), msg: classMsg, onText: onClassQr });
 $('bClassStop').onclick = () => { stopScan(); classMsg(''); };
-$('bSpotScan').onclick = () => startScan({ video: $('spotVideo'), start: $('bSpotScan'), stop: $('bSpotStop'), msg: spotMsg, onText: onSpotQr });
+$('bSpotScan').onclick = () => startScan({ video: $('spotVideo'), start: $('bSpotScan'), stop: $('bSpotStop'), msg: spotMsg, onText: onSchoolQr });
 $('bSpotStop').onclick = () => { stopScan(); spotMsg(''); };
 $('bPrivacy').onclick = () => openPanel('privacyPanel');
 $('annOk').onclick = () => { $('annModal').hidden = true; showAnniversary(); }; // 남은 기념일이 있으면 이어서
