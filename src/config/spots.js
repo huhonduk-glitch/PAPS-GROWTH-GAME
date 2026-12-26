@@ -23,6 +23,35 @@ export const MOBS = {
  * walk: 운동장에서 걸은 거리로 확인 · meal: 오늘 급식을 균형식(식품군 3가지 이상)으로 인증했는지로 확인
  */
 
+/**
+ * 맨몸운동 미션. 장소의 원래 미션 옆에 BODY_PICK 개가 학생마다 · 날마다 · 장소마다 무작위로 더 나온다. 여기에 줄을 더하면 바로 나온다.
+ * at: 'stand' 서서 (급식실 빼고 어디서나) · 'floor' 손이나 등을 바닥에 대는 것 (체육관 · 기숙사만) · 'jump' 뛰는 것 (운동장 · 체육관만)
+ */
+export const BODY_MISSIONS = [
+  { at: 'stand', stat: 'strength', text: '스쿼트 15번', easy: '스쿼트 12번' },
+  { at: 'stand', stat: 'strength', text: '스쿼트 20번', easy: '스쿼트 15번' },
+  { at: 'stand', stat: 'strength', text: '제자리 런지 양쪽 10번씩', easy: '제자리 런지 양쪽 7번씩' },
+  { at: 'stand', stat: 'strength', text: '벽 짚고 팔굽혀펴기 15번', easy: '벽 짚고 팔굽혀펴기 12번' },
+  { at: 'stand', stat: 'strength', text: '벽에 등 대고 앉은 자세 30초', easy: '벽에 등 대고 앉은 자세 20초' },
+  { at: 'stand', stat: 'power', text: '까치발 들기 20번', easy: '까치발 들기 15번' },
+  { at: 'stand', stat: 'cardio', text: '무릎 높이 들며 제자리 걷기 40번', easy: '무릎 높이 들며 제자리 걷기 30번' },
+  { at: 'stand', stat: 'flex', text: '한 발로 서기 양쪽 20초씩', easy: '한 발로 서기 양쪽 15초씩' },
+  { at: 'stand', stat: 'flex', text: '옆구리 늘리기 양쪽 20초씩', easy: '옆구리 늘리기 양쪽 15초씩' },
+  { at: 'stand', stat: 'flex', text: '서서 윗몸 앞으로 굽히기 20초', easy: '서서 윗몸 앞으로 굽히기 15초' },
+  { at: 'floor', stat: 'strength', text: '무릎 대고 팔굽혀펴기 15번', easy: '무릎 대고 팔굽혀펴기 10번' },
+  { at: 'floor', stat: 'strength', text: '무릎 대고 팔굽혀펴기 20번', easy: '무릎 대고 팔굽혀펴기 15번' },
+  { at: 'floor', stat: 'strength', text: '플랭크 30초', easy: '플랭크 20초' },
+  { at: 'floor', stat: 'strength', text: '윗몸말아올리기 15번', easy: '윗몸말아올리기 10번' },
+  { at: 'floor', stat: 'strength', text: '누워서 엉덩이 들기 15번', easy: '누워서 엉덩이 들기 12번' },
+  { at: 'floor', stat: 'flex', text: '엎드려 팔다리 들기 10초씩 3번', easy: '엎드려 팔다리 들기 10초씩 2번' },
+  { at: 'jump', stat: 'cardio', text: '팔 벌려 뛰기 30번', easy: '팔 벌려 뛰기 20번' },
+  { at: 'jump', stat: 'cardio', text: '제자리에서 가볍게 뛰기 40초', easy: '제자리에서 가볍게 뛰기 30초' },
+  { at: 'jump', stat: 'power', text: '스쿼트하고 가볍게 뛰어오르기 10번', easy: '스쿼트하고 가볍게 뛰어오르기 7번' },
+];
+export const BODY_PICK = 2;
+/** 장소마다 할 수 있는 맨몸운동. 급식실은 먹는 곳이라 없음 */
+export const BODY_AT = { field: ['stand', 'jump'], gym: ['stand', 'floor', 'jump'], main: ['stand'], annex_a: ['stand'], annex_b: ['stand'], dorm: ['stand', 'floor'] };
+
 /** 체육관 주간 보스 차례와 미션 */
 export const WEEKLY_BOSSES = [
   { mob: 'boss_flex', stat: 'flex', mission: { text: '앉아윗몸앞으로굽히기 자세 30초', easy: '앉아윗몸앞으로굽히기 자세 20초' } },
