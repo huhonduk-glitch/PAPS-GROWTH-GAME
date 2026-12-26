@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { newPet, newState, statsFromInputs, itemOf, addDay, certExercise, certMeal, GROUP_KEYS, evaluate } from '../src/game.js';
+import { bestStreak, keepOnRestart, applyKeep, newPet, newState, statsFromInputs, itemOf, addDay, certExercise, certMeal, GROUP_KEYS, evaluate } from '../src/game.js';
 import { startPaps, recordPaps, sealNote, openNote, sealedNote, openedNotes, albumOf } from '../src/season.js';
 import { makeClassQr, readClassQr, attendClass, teacherQuest, finishTeacherQuest, badQuest } from '../src/classqr.js';
 import { SEASON_COIN, SEASON_REWARDS, CLASS_QR_COIN, CLASS_QR_DAILY_MAX, TEACHER_QUEST_COIN, CAPSULE_MAX } from '../src/config/game.js';
@@ -82,5 +82,23 @@ describe('오늘 수업 QR · 선생님 퀘스트', () => {
     const S = base(); attendClass(S, D, q); const c = S.coins;
     expect(finishTeacherQuest(S, D)).toBe(TEACHER_QUEST_COIN); expect(finishTeacherQuest(S, D)).toBe(0); expect(teacherQuest(S, D).done).toBe(true);
     expect(finishTeacherQuest(S, '2026-12-25')).toBe(TEACHER_QUEST_COIN); expect(teacherQuest(S, '2026-12-26')).toBe(null); expect(S.coins).toBe(c + 2 * TEACHER_QUEST_COIN);
+  });
+});
+
+describe('연속 기록 배지', () => {
+  it('끊겨도, 다시 시작해도 가장 길었던 기록이 남음', () => {
+    const S = base();
+    for (let i = 0; i < 3; i++) {
+      const d = addDay(D, i);
+      certExercise(S, d, { kind: '달리기', min: 30, int: 2, start: '10:00', amount: {}, proof: 'self' });
+      certMeal(S, d, { slot: '점심', place: '급식', groups: new Set(GROUP_KEYS), drink: '물' });
+      evaluate(S, addDay(d, 1));
+    }
+    evaluate(S, addDay(D, 9));
+    expect(bestStreak(S, addDay(D, 9))).toBe(3);
+    S.best = bestStreak(S, addDay(D, 9));
+    const N = applyKeep(base(), keepOnRestart(S));
+    expect(bestStreak(N, D)).toBe(3);
+    expect(keepOnRestart(base())).not.toHaveProperty('best');
   });
 });
