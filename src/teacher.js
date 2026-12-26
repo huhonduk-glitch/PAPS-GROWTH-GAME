@@ -4,6 +4,8 @@ import qrcode from 'qrcode-generator';
 import { SPOTS, AREA_MAX_ERROR_M } from './config/spots.js';
 import { AREA_KINDS, emptyAreas, addPoint, makeSchoolCode, readSchoolCode, spotQrText } from './spots.js';
 import { draw, W, H } from './draw.js';
+import { makeClassQr, badQuest } from './classqr.js';
+import { todayKey, fromMin, addDay } from './game.js';
 
 const KEY = 'tteuntteunmon.areas';
 const $ = id => document.getElementById(id);
@@ -91,8 +93,29 @@ function loadCode() {
   msg('코드를 불러왔어요.'); render();
 }
 
+/** 오늘 수업 QR 을 크게 띄움. 실제 오늘·지금부터 정한 분까지만 쓸 수 있음 */
+function showClassQr() {
+  const err = t => { $('cqMsg').textContent = t; }, now = new Date(), start = now.getHours() * 60 + now.getMinutes();
+  const cls = $('cqCls').value.trim(), period = Number($('cqPeriod').value), n = Number($('cqMin').value), quest = $('cqQuest').value.trim(), date = todayKey(0), until = $('cqUntil').value;
+  if (!cls) return err('반을 적어 주세요.');
+  if (!(period >= 1 && period <= 12 && Number.isInteger(period))) return err('교시는 1~12로 적어 주세요.');
+  if (!(n >= 1 && n <= 120)) return err('시간은 1~120분으로 적어 주세요.');
+  if (badQuest(quest)) return err('살 빼기나 굶기 같은 퀘스트는 만들 수 없어요.');
+  if (quest && !(until >= date)) return err('퀘스트 끝나는 날을 오늘이나 그 뒤로 골라 주세요.');
+  err('');
+  const end = Math.min(1440, start + Math.round(n)), qr = qrcode(0, 'M');
+  qr.addData(makeClassQr({ cls, date, period, start, end, quest, until })); qr.make();
+  $('bigQrTitle').textContent = `${cls} · ${period}교시`;
+  $('bigQrSvg').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
+  $('bigQrText').textContent = `튼튼몬 → 오늘의 퀘스트 → [오늘 수업 QR 찍기] · ${end >= 1440 ? '오늘' : fromMin(end)}까지${quest ? ` · 📢 ${quest}` : ''}`;
+  $('bigQr').hidden = false; $('bigQrClose').focus();
+}
+
 export function initTeacher() {
   $('teacher').hidden = false;
+  $('cqUntil').value = addDay(todayKey(0), 6);
+  $('bClassQr').onclick = showClassQr;
+  $('bigQrClose').onclick = () => { $('bigQr').hidden = true; $('bClassQr').focus(); };
   $('areaKinds').onclick = e => { const b = e.target.closest('[data-kind]'); if (b) { kind = b.dataset.kind; render(); } };
   $('bAreaAdd').onclick = addHere;
   $('bAreaUndo').onclick = undo;

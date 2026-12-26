@@ -25,3 +25,21 @@ export const ANNIVERSARY_GIFTS = {
   streak: { 7: 'outfit_gold', 30: 'hat_star' },
 };
 export const COMEBACK_DAYS = 3;           // 이만큼 안 왔다가 오면 "다시 만나서 반가워" 대사
+
+/* ---------- Phase 6. 오늘 수업 QR · 선생님 퀘스트 (코인만) ---------- */
+export const CLASS_QR_COIN = 5;           // 수업 QR 을 찍으면 (교시마다 한 번)
+export const CLASS_QR_DAILY_MAX = 3;      // 하루에 몇 교시까지
+export const CLASS_QR_MAX_MIN = 120;      // QR 하나가 열려 있을 수 있는 최대 시간(분)
+export const TEACHER_QUEST_COIN = 3;      // 선생님 퀘스트 (끝나는 날까지 날마다 한 번)
+export const TEACHER_QUEST_MAX = 30;      // 선생님 퀘스트 글자 수
+
+/* ---------- Phase 7. PAPS 재측정 시즌 · 미래의 나에게 ---------- */
+export const SEASON_COIN = 10;            // 오른 종목 하나마다
+/** 오른 종목 수(1~4)별 칭호와 한정 아이템. 칭호 이름은 임시 */
+export const SEASON_REWARDS = [
+  { title: '한 걸음 튼튼이', item: 'season_sprout' },
+  { title: '두 걸음 튼튼이', item: 'season_clover' },
+  { title: '껑충 튼튼이', item: 'season_rocket' },
+  { title: '날아오른 튼튼이', item: 'season_rainbow' },
+];
+export const CAPSULE_MAX = 100;           // 쪽지 글자 수

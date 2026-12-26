@@ -46,6 +46,10 @@
     <div class="qhead"><h2>🌱 오늘의 퀘스트</h2><span class="coins" id="coinTxt">🪙 0</span></div>
     <p class="hint" id="questSub"></p>
     <div class="quests" id="questList"></div>
+    <div class="quests" id="teacherQuest" hidden></div>
+    <div class="btns"><button class="btn ghost small" id="bClassScan" type="button">📷 오늘 수업 QR 찍기</button><button class="btn ghost small" id="bClassStop" type="button" hidden>찍기 그만</button></div>
+    <video id="classVideo" class="qrvideo" playsinline muted hidden></video>
+    <p class="hint" id="classMsg" aria-live="polite"></p>
     <input id="questPhoto" type="file" accept="image/*" capture="environment" hidden>
     <img id="questPrev" class="preview-img" alt="퀘스트 사진 미리보기 (저장하지 않아요)" hidden>
   </section>
@@ -72,6 +76,7 @@
       <label>몸무게 (kg, 선택)<input id="sW" type="number" inputmode="decimal" placeholder="예: 55"></label>
       <label>골격근량 (kg, 인바디·선택)<input id="sM" type="number" inputmode="decimal" placeholder="예: 21"></label>
     </div>
+    <label>미래의 나에게 한마디 <span class="hint">(선택 · 나만 봐요 · PAPS를 다시 재는 날 열려요)</span><textarea id="sNote" rows="2" maxlength="100" placeholder="예: 봄에는 1분 더 달릴 수 있을 거야!"></textarea></label>
     <div class="linebox" id="lineBox" aria-live="polite"></div>
     <p class="note">몸무게는 캐릭터 모양에 쓰지 않아요. 골격근량과 함께 <b>근육 비율</b>(골격근량÷몸무게)을 구해 근력 능력치에만 반영해요. 체지방·BMI는 받지 않아요.</p>
     <div class="btns"><button class="btn ghost" id="bSetupCancel" hidden>닫기</button><button class="btn" id="bCreate">알 받기</button></div>
@@ -114,6 +119,8 @@
     <h2>내 튼튼몬 기록</h2>
     <div class="linebox" id="evoBox"></div>
     <div class="stats" id="stats"></div>
+    <div class="linebox" id="noteBox" hidden></div>
+    <button class="btn" id="bAlbum" type="button">📔 튼튼 앨범 만들기</button>
     <div class="sub2">오늘</div>
     <div id="todayBox"></div>
     <div class="sub2">이번 주 미션 <span class="hint">(WHO 청소년 신체활동 지침 · 일요일 밤에 정산, 하나에 +10)</span></div>
@@ -140,6 +147,15 @@
       <p class="note" id="mobDetail" aria-live="polite"></p>
     </div>
     <div class="btns"><button class="btn ghost" data-close>닫기</button></div>
+  </section>
+
+  <!-- 튼튼 앨범: 한 장 그림 (기기 안에서만 그림) -->
+  <section class="card" id="albumPanel" hidden>
+    <h2>📔 튼튼 앨범</h2>
+    <p class="hint" id="albumMsg" aria-live="polite"></p>
+    <img id="albumImg" class="album" alt="" hidden>
+    <p class="note">PAPS 등급이 들어 있어요. 다른 사람에게 보여 주거나 올릴 때는 한 번 더 생각해요. 키와 몸무게는 넣지 않아요.</p>
+    <div class="btns"><a class="btn" id="albumSave" download="튼튼앨범.png" hidden>그림 저장</a><button class="btn ghost" data-close>닫기</button></div>
   </section>
 
   <!-- 튼튼 스팟: 여는 시간을 채웠거나 ?demo 일 때만 버튼이 보임 -->
@@ -217,6 +233,17 @@
   <!-- 선생님 설정 도구: ?demo 주소에서만 보임 (src/teacher.js) -->
   <section class="card" id="teacher" hidden>
     <h2>🧑‍🏫 선생님 설정 도구</h2>
+    <div class="sub2">오늘 수업 QR</div>
+    <p class="hint">수업 시간에 화면에 띄우면 학생이 [오늘 수업 QR 찍기]로 찍어 코인 5개를 받아요. 정한 시간이 지나면 못 써요. 학생 정보는 모으지 않아요.</p>
+    <div class="row">
+      <label>반<input id="cqCls" maxlength="20" placeholder="예: 2-3"></label>
+      <label>교시<input id="cqPeriod" type="number" inputmode="numeric" min="1" max="12" value="1"></label>
+      <label>지금부터 몇 분<input id="cqMin" type="number" inputmode="numeric" min="1" max="120" value="50"></label>
+      <label>퀘스트 끝나는 날<input id="cqUntil" type="date"></label>
+    </div>
+    <label>선생님 퀘스트 (선택, 30자)<input id="cqQuest" maxlength="30" placeholder="예: 이번 주 줄넘기 100번"></label>
+    <p class="hint warn" id="cqMsg" aria-live="polite"></p>
+    <button class="btn" id="bClassQr" type="button">수업 QR 띄우기</button>
     <div class="sub2">학교 영역 등록</div>
     <p class="hint">모서리마다 서서 [현재 위치 추가]를 눌러요. 경계를 따라 한 방향으로 차례대로 돌아요. 위치는 이 화면에만 있고 창을 닫으면 지워지니, 끝나면 학교 코드를 복사해 두세요.</p>
     <div class="chips" id="areaKinds"></div>
@@ -243,6 +270,7 @@
 </div>
 <div id="posters"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="bigqr" id="bigQr" role="dialog" aria-modal="true" aria-label="오늘 수업 QR" hidden><h2 id="bigQrTitle"></h2><div id="bigQrSvg"></div><p id="bigQrText"></p><button class="btn" id="bigQrClose" type="button">닫기</button></div>
 <div class="modal" id="annModal" role="dialog" aria-modal="true" aria-labelledby="annTitle" hidden>
   <div class="card ann">
     <div class="annfx" aria-hidden="true">🎉</div>
