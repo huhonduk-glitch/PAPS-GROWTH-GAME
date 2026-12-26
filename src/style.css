@@ -229,3 +229,5 @@ a.btn{text-decoration:none;text-align:center}
 .bigqr p{margin:0;font-size:clamp(1rem,2.6vmin,1.6rem);word-break:keep-all}
 .bigqr .btn{background:#1F2A33;color:#fff}
 @media print{.bigqr{display:none}}
+.badges{grid-template-columns:repeat(6,1fr)}
+.badges .dexcell{cursor:default}

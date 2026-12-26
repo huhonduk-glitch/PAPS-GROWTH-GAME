@@ -24,6 +24,8 @@ export const ANNIVERSARY_GIFTS = {
   day: { 7: 'hat_ribbon', 30: 'prop_trophy', 50: 'bg_gold', 100: 'prop_cake', 150: 'prop_medal' },
   streak: { 7: 'outfit_gold', 30: 'hat_star' },
 };
+/** 연속 기록 배지: 가장 길었던 연속 기록으로 받음. 연속이 끊겨도, 다시 시작해도 남음 */
+export const STREAK_BADGES = [[3, '🌱'], [7, '🌿'], [14, '🌳'], [30, '⭐'], [50, '🌟'], [100, '👑']];
 export const COMEBACK_DAYS = 3;           // 이만큼 안 왔다가 오면 "다시 만나서 반가워" 대사
 
 /* ---------- Phase 6. 오늘 수업 QR · 선생님 퀘스트 (코인만) ---------- */

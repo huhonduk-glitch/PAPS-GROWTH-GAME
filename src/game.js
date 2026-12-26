@@ -203,7 +203,7 @@ export function newState(pet, today, offset = 0) {
 
 /** 처음부터 다시 시작할 때 남기는 것: 도감(몹 도감 포함) · 꾸미기 아이템(쓰던 것 포함) · 코인. 튼튼몬·경험치·기록은 새로 */
 export function keepOnRestart(S) {
-  return S ? { coins: S.coins || 0, dex: [...(S.dex || [])], mobs: [...(S.mobs || [])], items: JSON.parse(JSON.stringify(S.items || emptyItems())) } : null;
+  return S ? { coins: S.coins || 0, dex: [...(S.dex || [])], mobs: [...(S.mobs || [])], items: JSON.parse(JSON.stringify(S.items || emptyItems())), ...(S.best ? { best: S.best } : {}) } : null;
 }
 /** 새 알 상태에 남긴 것을 옮겨 담는다 (도감은 합침) */
 export function applyKeep(S, keep) {
@@ -211,6 +211,7 @@ export function applyKeep(S, keep) {
   S.coins = keep.coins || 0;
   S.dex = [...new Set([...(keep.dex || []), ...(S.dex || [])])];
   if (keep.mobs && keep.mobs.length) S.mobs = [...new Set([...keep.mobs, ...(S.mobs || [])])];
+  if (keep.best) S.best = keep.best;
   S.items = { owned: [...((keep.items && keep.items.owned) || [])], wear: { ...((keep.items && keep.items.wear) || {}) } };
   return S;
 }
@@ -388,6 +389,12 @@ export function buyItem(S, id) {
   return { ok: true };
 }
 /** 선물로 받기 (기념일). 새로 받았으면 true */
+/** 가장 길었던 연속 기록 (S.best = 다시 시작하기 전 튼튼몬의 기록) */
+export function bestStreak(S, today) {
+  let best = S.best || 0;
+  for (let d = S.pet.born; d <= today; d = addDay(d, 1)) best = Math.max(best, dayStreak(S, d));
+  return best;
+}
 export function grantItem(S, id) {
   const I = invOf(S);
   if (!itemOf(id) || I.owned.includes(id)) return false;

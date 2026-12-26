@@ -2,7 +2,7 @@
 // 보상은 등급이 아니라 '오른 종목 수'로만. 등급이 떨어져도 벌칙 없음. 키·몸무게·골격근량은 여기에 남기지 않는다.
 import { SEASON_COIN, SEASON_REWARDS, CAPSULE_MAX } from './config/game.js';
 import { MOBS } from './config/spots.js';
-import { addDay, dayGroups, dayNumber, dayStreak, dexEntries, grantItem, GROUP_KEYS, STAT_KEYS, stageOf } from './game.js';
+import { bestStreak, dayGroups, dayNumber, dexEntries, grantItem, GROUP_KEYS, STAT_KEYS, stageOf } from './game.js';
 
 /** PE LOG 코드로 넣은 기록을 측정일 순서로 (예전 코드를 나중에 넣어도 순서가 맞게) */
 const byDate = log => log.filter(x => x.code).sort((a, b) => a.date.localeCompare(b.date));
@@ -60,11 +60,9 @@ export function albumOf(S, today) {
   const logs = Object.values(S.logs), min = {};
   logs.forEach(L => L.ex.forEach(e => { min[e.kind] = (min[e.kind] || 0) + e.min; }));
   const top = Object.entries(min).sort((a, b) => b[1] - a[1])[0];
-  let best = 0;
-  for (let d = S.pet.born; d <= today; d = addDay(d, 1)) best = Math.max(best, dayStreak(S, d));
   const paps = S.paps || [firstFromBase(S.pet)], byCode = byDate(paps), all = dexEntries();
   return {
-    days: dayNumber(S, today), stage: stageOf(S.pet.xp), best,
+    days: dayNumber(S, today), stage: stageOf(S.pet.xp), best: bestStreak(S, today),
     first: byCode[0] || paps[0], last: byCode.at(-1) || paps.at(-1),
     top: top ? { kind: top[0], min: top[1] } : null,
     rainbow: logs.filter(L => dayGroups(L).size === GROUP_KEYS.length).length,

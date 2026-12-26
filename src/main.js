@@ -6,11 +6,11 @@ import {
   balancedCount, dayGroups, statsFromInputs, lineFromStats, branchFromTraining, speciesName, newPet, newState, evaluate,
   certExercise, certMeal, weekId, weekCounts, weekMissions, remeasure,
   restPassOn, passesLeft, useSickPass, useExamPass, cancelExamPass,
-  questOf, questCoin, todayQuests, completeQuest, dayStreak,
+  questOf, questCoin, todayQuests, completeQuest, dayStreak, bestStreak,
   dexEntries, itemOf, buyItem, wearItem, takeOff, wearLook, pendingAnniversaries, celebrate, pickLine, dayRnd, greeting,
   keepOnRestart, applyKeep,
 } from './game.js';
-import { TEACHER_QUEST_COIN, LOW_HP_WARN, EXAM_REST_MAX_DAYS, DAILY_ALL_CLEAR_BONUS, QUEST_CHEER_MS } from './config/game.js';
+import { STREAK_BADGES, TEACHER_QUEST_COIN, LOW_HP_WARN, EXAM_REST_MAX_DAYS, DAILY_ALL_CLEAR_BONUS, QUEST_CHEER_MS } from './config/game.js';
 import { ITEMS, ITEM_CATEGORIES } from './config/items.js';
 import { INDOOR_KINDS } from './config/dialogues.js';
 import { STAGE_LABEL } from './config/dex.js';
@@ -444,9 +444,15 @@ function renderDex() {
   const e = all.find(x => x.key === dexPick);
   $('dexDetail').textContent = !e ? '칸을 누르면 설명이 나와요. 운동 갈래에 따라 어른 모습이 달라져요.'
     : have.has(e.key) ? `${e.name} · ${e.desc}` : `아직 못 만났어요 — ${LINES[e.line].n} 계통 ${STAGE_LABEL[e.st]}. 계속 키우면 만날 수 있어요!`;
+  renderBadges();
   renderMobDex();
 }
 let mobPick = null;
+function renderBadges() {
+  const best = bestStreak(S, today()), next = STREAK_BADGES.find(([n]) => n > best);
+  $('badgeGrid').innerHTML = STREAK_BADGES.map(([n, icon]) => `<div class="dexcell${best >= n ? '' : ' unmet'}" role="img" aria-label="연속 ${n}일 배지 ${best >= n ? '받음' : '아직 못 받음'}"><i>${best >= n ? icon : '🔒'}</i><span>${n}일</span></div>`).join('');
+  $('badgeTxt').textContent = `가장 길었던 연속 기록 ${best}일` + (next ? ` · 다음 배지는 ${next[0]}일` : ' · 배지를 모두 모았어요!') + '. 연속이 끊겨도 배지는 남아요.';
+}
 function renderMobDex() {
   const have = new Set(S.mobs || []), ids = Object.keys(MOBS);
   $('mobDex').hidden = !(spotsOn() || have.size);
@@ -689,7 +695,7 @@ function usedPass(r) {
 /** 새 알로 다시 시작. keep = 도감·꾸미기·코인을 남길지 (체험용 "처음부터 다시"는 모두 지움) */
 function restart(keep = true) {
   pendingOffset = S ? S.offset : 0;
-  if (keep) saveKeep(keepOnRestart(S)); else saveKeep(null);
+  if (keep) { S.best = bestStreak(S, today()); saveKeep(keepOnRestart(S)); } else saveKeep(null);
   S = null; clear(); render();
   $('setup').scrollIntoView({ behavior: 'smooth' });
 }
