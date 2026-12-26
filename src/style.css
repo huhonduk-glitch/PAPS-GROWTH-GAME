@@ -165,7 +165,7 @@ details.rule p{margin:6px 0 0}
 .policy th,.policy td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;min-width:3.5em}
 .policy th{background:var(--bg)}
 
-/* 선생님 설정 도구 · 스팟 포스터 (?demo) */
+/* 선생님 설정 도구 · 학교 QR 인쇄 (?demo) */
 #teacher .btn,#teacher .chip{min-height:48px;word-break:keep-all}
 #teacher .warn{color:var(--warn)}
 textarea{font:inherit;font-size:.82rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 10px;width:100%}
@@ -231,3 +231,4 @@ a.btn{text-decoration:none;text-align:center}
 @media print{.bigqr{display:none}}
 .badges{grid-template-columns:repeat(6,1fr)}
 .badges .dexcell{cursor:default}
+#srSum.warn{color:var(--warn)}

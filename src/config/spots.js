@@ -32,7 +32,7 @@ export const WEEKLY_BOSSES = [
 ];
 
 /**
- * 스팟. id 는 QR 포스터에 들어가므로 포스터를 붙인 뒤에는 바꾸지 않는다 (영어 소문자·숫자·_ 만).
+ * 스팟. id 는 학생 기록에 남으므로 바꾸지 않는다 (영어 소문자·숫자·_ 만).
  * open: OPEN_TIMES 의 이름들. missions: 이 중 하나를 고름. boss: 몹·미션을 WEEKLY_BOSSES 에서 가져옴
  */
 const DAY = ['break', 'lunch', 'after'];
@@ -62,11 +62,19 @@ export const HOLIDAY_SPOTS = ['field'];
 /** 방학·공휴일 [시작, 끝] (주말은 저절로). ★ 선생님이 채울 곳 ★ 예: ['2027-01-01', '2027-02-28'] */
 export const HOLIDAYS = [];
 
+/**
+ * 몹이 나타나는 기본 규칙. 선생님이 '몹 띄우기 QR' 을 만들면 정한 날까지 그 규칙을 대신 쓴다.
+ * count: 한 번에 몇 곳 (학생마다 다른 곳) · regen: 몇 분마다 새 자리로 (0 = 여는 시간마다)
+ * waves: 학생을 몇 팀으로 나눠 번갈아 띄울지 (사람이 많을 때) · fixed: true 면 고른 곳 모두에, 모두에게
+ */
+export const WILD = { count: 2, regen: 10, waves: 1, fixed: false };
+export const WILD_MAX_WAVES = 6;
+
 /** 학교 영역을 등록할 때 위치 오차가 이보다 크면(m) 그 점은 넣지 않는다 */
 export const AREA_MAX_ERROR_M = 25;
 /** 학교 경계 밖이라도 이만큼(m)까지는 위치 오차로 보고 안으로 침 */
 export const NEAR_MAX_M = 50;
-/** 위치 오차가 이보다 크면(m) 믿지 않고 QR만으로 엶 (건물 안, '정확한 위치' 꺼짐) */
+/** 위치 오차가 이보다 크면(m) 믿지 않고 그냥 엶 (건물 안, '정확한 위치' 꺼짐) */
 export const TRUST_ERROR_M = 100;
 
 /* ---------- 보상 (같은 스팟은 하루 한 번) ---------- */

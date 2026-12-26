@@ -1,8 +1,8 @@
-// 선생님 설정 도구 (?demo 주소에서만 불러옴): 학교 영역 등록 · 스팟 QR 포스터.
+// 선생님 설정 도구 (?demo 주소에서만 불러옴): 학교 영역 등록 · 학교 QR.
 // 위치는 선생님이 [현재 위치 추가]를 누를 때만 읽고, 이 탭(sessionStorage)에만 둔다. 아무 데도 보내지 않는다.
 import qrcode from 'qrcode-generator';
-import { SPOTS, AREA_MAX_ERROR_M } from './config/spots.js';
-import { AREA_KINDS, emptyAreas, addPoint, makeSchoolCode, readSchoolCode, spotQrText } from './spots.js';
+import { AREA_MAX_ERROR_M, SPOTS, MOBS } from './config/spots.js';
+import { AREA_KINDS, emptyAreas, addPoint, makeSchoolCode, readSchoolCode, makeRuleQr, crowdWaves } from './spots.js';
 import { draw, W, H } from './draw.js';
 import { makeClassQr, badQuest } from './classqr.js';
 import { todayKey, fromMin, addDay } from './game.js';
@@ -67,7 +67,7 @@ function undo() {
 }
 
 const LINES = ['wind', 'rock', 'flower', 'spark', 'light'];
-/** 포스터 한 장. level Q: 조금 상하거나 가려져도 읽힘 / M: 글자가 많은 학교 QR 을 덜 촘촘하게 */
+/** 인쇄할 한 장. level M: 글자가 많은 학교 QR 을 덜 촘촘하게 */
 function poster(title, text, level, lines) {
   const qr = qrcode(0, level); qr.addData(text); qr.make();
   return `<section class="poster"><p class="ptop">튼튼 스팟</p><h2>${title}</h2><canvas width="${W}" height="${H}" aria-hidden="true"></canvas>
@@ -81,8 +81,6 @@ function showPosters(html) {
   $('bPosterPrint').hidden = false;
   $('posters').scrollIntoView({ behavior: 'smooth' });
 }
-const spotPosters = () => showPosters(SPOTS.map(s =>
-  poster(`${s.icon} ${s.name}`, spotQrText(s.id), 'Q', ['튼튼몬 앱에서 QR을 찍어요', '멈춰 서서 찍어요 · 지나가는 사람을 살펴요'])).join(''));
 const schoolPoster = () => showPosters(poster('🏫 학교 QR', makeSchoolCode(areas).code, 'M', ['처음 한 번만 찍어요', '사진으로 돌리거나 인터넷에 올리지 않아요']));
 
 function loadCode() {
@@ -103,17 +101,61 @@ function showClassQr() {
   if (badQuest(quest)) return err('살 빼기나 굶기 같은 퀘스트는 만들 수 없어요.');
   if (quest && !(until >= date)) return err('퀘스트 끝나는 날을 오늘이나 그 뒤로 골라 주세요.');
   err('');
-  const end = Math.min(1440, start + Math.round(n)), qr = qrcode(0, 'M');
-  qr.addData(makeClassQr({ cls, date, period, start, end, quest, until })); qr.make();
-  $('bigQrTitle').textContent = `${cls} · ${period}교시`;
+  const end = Math.min(1440, start + Math.round(n));
+  showBigQr(`${cls} · ${period}교시`, makeClassQr({ cls, date, period, start, end, quest, until }), `튼튼몬 → 오늘의 퀘스트 → [오늘 수업 QR 찍기] · ${end >= 1440 ? '오늘' : fromMin(end)}까지${quest ? ` · 📢 ${quest}` : ''}`);
+}
+function showBigQr(title, data, help) {
+  const qr = qrcode(0, 'M'); qr.addData(data); qr.make();
+  $('bigQrTitle').textContent = title;
   $('bigQrSvg').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
-  $('bigQrText').textContent = `튼튼몬 → 오늘의 퀘스트 → [오늘 수업 QR 찍기] · ${end >= 1440 ? '오늘' : fromMin(end)}까지${quest ? ` · 📢 ${quest}` : ''}`;
+  $('bigQrText').textContent = help;
   $('bigQr').hidden = false; $('bigQrClose').focus();
+}
+
+/* ---------- 몹 띄우기 ---------- */
+const spawn = { fixed: false, spots: new Set(SPOTS.filter(s => s.id !== 'dorm').map(s => s.id)) };
+const num = id => Math.round(Number($(id).value));
+/** 화면에 적은 규칙. 잘못 적었으면 {err} */
+function readSpawn() {
+  const count = num('srCount'), regen = num('srRegen'), users = num('srUsers'), cap = num('srCap'), len = num('srMin'), from = todayKey(0), until = $('srUntil').value;
+  if (!spawn.spots.size) return { err: '나올 장소를 하나 이상 골라 주세요.' };
+  if (!(count >= 1 && count <= 7)) return { err: '한 번에 몇 곳은 1~7로 적어 주세요.' };
+  if (!(regen >= 0 && regen <= 120)) return { err: '몇 분마다는 0~120으로 적어 주세요 (0은 여는 시간마다).' };
+  if (!(users >= 1 && cap >= 1)) return { err: '학생 수와 최대 인원을 1 이상으로 적어 주세요.' };
+  if (!(len >= 0 && len <= 240)) return { err: '지금부터 몇 분은 0~240으로 적어 주세요.' };
+  if (!(until >= from)) return { err: '며칠까지를 오늘이나 그 뒤로 골라 주세요.' };
+  const now = new Date(), start = len ? now.getHours() * 60 + now.getMinutes() : 0, end = len ? Math.min(1439, start + len) : 0, waves = crowdWaves(users, spawn.spots.size, cap);
+  if (len && end <= start) return { err: '자정이 다 돼서 띄울 수 없어요.' };
+  return { rule: { from, until, start, end, spots: [...spawn.spots], fixed: spawn.fixed, count, regen, waves }, users, cap };
+}
+function renderSpawn() {
+  $('srMode').innerHTML = [[false, '🎲 무작위 (학생마다 다른 곳)'], [true, '📌 지정 (고른 곳에 모두에게)']].map(([v, n]) => `<button class="chip" type="button" data-fixed="${v ? 1 : 0}" aria-pressed="${v === spawn.fixed}">${n}</button>`).join('');
+  $('srSpots').innerHTML = SPOTS.map(s => `<button class="chip" type="button" data-spot="${s.id}" aria-pressed="${spawn.spots.has(s.id)}">${s.icon} ${s.name}<small>${s.boss ? '이번 주 보스' : MOBS[s.mob].name}</small></button>`).join('');
+  $('srCount').disabled = spawn.fixed;
+  const { rule: r, err, users, cap } = readSpawn();
+  $('srSum').classList.toggle('warn', !!err);
+  if (err) { $('srSum').textContent = err; return; }
+  const each = Math.ceil(users / r.waves / r.spots.length), when = r.regen ? `${r.regen}분마다` : '여는 시간마다';
+  $('srSum').textContent = `${r.fixed ? `고른 ${r.spots.length}곳에 모두에게` : `${r.spots.length}곳 가운데 학생마다 ${Math.min(r.count, r.spots.length)}곳에`} ${when} 나와요. `
+    + (r.waves > 1 ? `학생이 많아서 ${r.waves}팀으로 나눠 ${when} 번갈아 나와요. ` : '') + `골고루 흩어지면 한곳에 ${each}명쯤 모여요.`
+    + (each > cap ? ` 정한 ${cap}명보다 많아요. 장소를 늘려 주세요.` : '') + (r.end ? ` 매일 ${fromMin(r.start)}~${fromMin(r.end)}에 열려요.` : ' 원래 여는 시간에 열려요.');
+}
+const applyHere = detail => document.dispatchEvent(new CustomEvent('spotrule', { detail }));
+function initSpawn() {
+  $('srUntil').value = todayKey(0);
+  $('srMode').onclick = e => { const b = e.target.closest('[data-fixed]'); if (b) { spawn.fixed = b.dataset.fixed === '1'; renderSpawn(); } };
+  $('srSpots').onclick = e => { const b = e.target.closest('[data-spot]'), id = b && b.dataset.spot; if (b) { if (!spawn.spots.delete(id)) spawn.spots.add(id); renderSpawn(); } };
+  ['srCount', 'srRegen', 'srUsers', 'srCap', 'srMin', 'srUntil'].forEach(id => { $(id).oninput = renderSpawn; });
+  $('bRuleQr').onclick = () => { renderSpawn(); const { rule } = readSpawn(); if (rule) showBigQr('📢 몹 띄우기', makeRuleQr(rule), '튼튼몬 → 오늘의 퀘스트 → [오늘 수업 QR 찍기]로 찍어요'); };
+  $('bRuleHere').onclick = () => { renderSpawn(); const { rule } = readSpawn(); if (rule) applyHere(makeRuleQr(rule)); };
+  $('bRuleOff').onclick = () => applyHere('');
+  renderSpawn();
 }
 
 export function initTeacher() {
   $('teacher').hidden = false;
   $('cqUntil').value = addDay(todayKey(0), 6);
+  initSpawn();
   $('bClassQr').onclick = showClassQr;
   $('bigQrClose').onclick = () => { $('bigQr').hidden = true; $('bClassQr').focus(); };
   $('areaKinds').onclick = e => { const b = e.target.closest('[data-kind]'); if (b) { kind = b.dataset.kind; render(); } };
@@ -127,7 +169,6 @@ export function initTeacher() {
   };
   $('bAreaLoad').onclick = loadCode;
   $('bSchoolQr').onclick = schoolPoster;
-  $('bPoster').onclick = spotPosters;
   $('bPosterPrint').onclick = () => window.print();
   render();
 }
