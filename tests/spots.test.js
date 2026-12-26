@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { SPOTS, MOBS, WEEKLY_BOSSES, OPEN_TIMES, HOLIDAY_SPOTS, SPOT_REWARD, SPOT_DAILY_XP_MAX, WILD_COUNT } from '../src/config/spots.js';
+import { SPOTS, MOBS, WEEKLY_BOSSES, OPEN_TIMES, HOLIDAY_SPOTS, SPOT_REWARD, SPOT_DAILY_XP_MAX, WILD } from '../src/config/spots.js';
 import {
-  wildSpots, emptyAreas, addPoint, makeSchoolCode, readSchoolCode, distanceTo, placeCheck,
+  wildSpots, nextWild, crowdWaves, makeRuleQr, readRuleQr, ruleOn, emptyAreas, addPoint, makeSchoolCode, readSchoolCode, distanceTo, placeCheck,
   spotTimes, isOpen, spotsReady, encounter, openSpot, openedToday,
   isEasy, beatSpot, beatenToday, lapGoal, addWalk,
 } from '../src/spots.js';
@@ -37,7 +37,7 @@ describe('몹이 나타나는 곳 (무작위)', () => {
   const who = luck => Object.assign(newState(newPet('튼튼이', statsFromInputs({ cardio: 3, strength: 3, flex: 3, power: 3, height: 160 }), d), d, 0), { luck });
   it('여는 시간에만, 두 곳, 같은 시간에는 그대로', () => {
     const S = who(7), a = wildSpots(S, d, 590, opt);
-    expect(a.length).toBe(WILD_COUNT); expect(a).not.toContain('dorm'); expect(wildSpots(S, d, 599, opt)).toEqual(a);
+    expect(a.length).toBe(WILD.count); expect(a).not.toContain('dorm'); expect(wildSpots(S, d, 599, opt)).toEqual(a);
     expect(wildSpots(S, d, 600, opt)).toEqual([]); expect(wildSpots(S, d, 1210, opt)).toEqual(['dorm']);
     expect(wildSpots(S, '2026-12-26', 600, opt)).toEqual(['field']);
   });
@@ -47,13 +47,33 @@ describe('몹이 나타나는 곳 (무작위)', () => {
     expect(Object.keys(n).length).toBe(6); Object.values(n).forEach(c => { expect(c).toBeGreaterThan(140); expect(c).toBeLessThan(260); }); // 고르면 200
     expect(moved).toBeGreaterThan(500);
   });
-  it('만나고 미션이 남으면 덜 나오고, 물리치면 다른 곳에 새로 나옴', () => {
-    const S = who(7), [a, b] = wildSpots(S, d, 590, opt);
-    openSpot(S, d, a); expect(wildSpots(S, d, 590, opt)).toEqual([b]);
-    S.logs[d].beaten = [a]; const next = wildSpots(S, d, 590, opt);
-    expect(next.length).toBe(2); expect(next).toContain(b); expect(next).not.toContain(a);
+  it('물리친 자리는 비고, 정한 시간이 지나면 다른 곳에 새로 나옴', () => {
+    const long = { times: { ...opt.times, break: [], dorm: [], lunch: [['12:00', '12:50']] }, holidays: [] }, S = who(7), a = wildSpots(S, d, 720, long);
+    openSpot(S, d, a[0]); expect(wildSpots(S, d, 721, long)).toEqual([a[1]]); expect(nextWild(S, d, 721, long)).toBe(730);
+    const b = wildSpots(S, d, 730, long), c = wildSpots(S, d, 740, long);
+    expect(new Set([...a, ...b, ...c]).size).toBe(6); // 30분이면 여섯 곳을 모두 돎
+    expect(nextWild(S, d, 765, long)).toBe(null);
   });
-  it('체험 주소는 시간을 보지 않음', () => expect(wildSpots(who(1), d, 100, { demo: true }).length).toBe(WILD_COUNT));
+  const rule = { from: d, until: '2026-12-24', start: 540, end: 590, spots: ['field', 'gym', 'main'], fixed: false, count: 1, regen: 5, waves: 1 };
+  it('선생님 규칙: 고른 장소 · 정한 시간에만, 지정이면 모두에게', () => {
+    for (let i = 1; i < 60; i++) { const w = wildSpots(who(i), d, 545, { ...opt, rule }); expect(w.length).toBe(1); expect(rule.spots).toContain(w[0]); }
+    expect(wildSpots(who(1), d, 591, { ...opt, rule })).toEqual([]);
+    expect(wildSpots(who(1), d, 545, { ...opt, rule: { ...rule, fixed: true } }).sort()).toEqual([...rule.spots].sort());
+    expect(wildSpots(who(1), d, 592, { ...opt, rule: { ...rule, start: 0, end: 0 } })).toHaveLength(1); // 원래 여는 시간
+    expect(ruleOn({ rule }, '2026-12-24')).toBe(rule); expect(ruleOn({ rule }, '2026-12-25')).toBe(null); expect(ruleOn({}, d)).toBe(null);
+  });
+  it('사람이 많으면 팀을 나눠 번갈아, 누구나 모든 장소를 만남', () => {
+    expect(crowdWaves(300, 5, 20)).toBe(3); expect(crowdWaves(20, 5, 20)).toBe(1); expect(crowdWaves(9999, 1, 10)).toBe(6);
+    const r = { ...rule, waves: 3, start: 540, end: 600 }, at = t => { const n = {}; for (let i = 1; i <= 300; i++) wildSpots(who(i), d, t, { ...opt, rule: r }).forEach(id => { n[id] = (n[id] || 0) + 1; }); return n; };
+    [540, 545, 550].forEach(t => { const n = Object.values(at(t)); expect(n.reduce((a, b) => a + b)).toBe(100); n.forEach(c => expect(c).toBeLessThan(55)); });
+    for (let i = 1; i <= 30; i++) { const seen = new Set(); for (let t = 540; t < 600; t += 5) wildSpots(who(i), d, t, { ...opt, rule: r }).forEach(x => seen.add(x)); expect(seen.size).toBe(3); }
+  });
+  it('몹 띄우기 QR: 그대로 왕복, 이상한 글자는 거절', () => {
+    expect(readRuleQr(makeRuleQr(rule))).toEqual(rule);
+    [null, 'TTR1:', { spots: ['parking'] }, { start: 600, end: 590 }, { count: 0 }, { waves: 9 }, { until: '2026-12-01' }, { start: 5, end: 0 }]
+      .forEach(x => expect(readRuleQr(x && typeof x === 'object' ? makeRuleQr({ ...rule, ...x }) : x), JSON.stringify(x)).toBe(null));
+  });
+  it('체험 주소는 시간을 보지 않음', () => expect(wildSpots(who(1), d, 100, { demo: true }).length).toBe(WILD.count));
 });
 
 // 좌표는 모두 지어낸 바다 위 값 (실제 학교 아님)

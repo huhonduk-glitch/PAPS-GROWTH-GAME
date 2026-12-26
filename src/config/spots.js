@@ -62,8 +62,13 @@ export const HOLIDAY_SPOTS = ['field'];
 /** 방학·공휴일 [시작, 끝] (주말은 저절로). ★ 선생님이 채울 곳 ★ 예: ['2027-01-01', '2027-02-28'] */
 export const HOLIDAYS = [];
 
-/** 한 번에 몹이 나타나 있는 곳 수. 장소는 여는 시간마다, 학생마다 다르게 무작위 (한곳에 몰리지 않게) */
-export const WILD_COUNT = 2;
+/**
+ * 몹이 나타나는 기본 규칙. 선생님이 '몹 띄우기 QR' 을 만들면 정한 날까지 그 규칙을 대신 쓴다.
+ * count: 한 번에 몇 곳 (학생마다 다른 곳) · regen: 몇 분마다 새 자리로 (0 = 여는 시간마다)
+ * waves: 학생을 몇 팀으로 나눠 번갈아 띄울지 (사람이 많을 때) · fixed: true 면 고른 곳 모두에, 모두에게
+ */
+export const WILD = { count: 2, regen: 10, waves: 1, fixed: false };
+export const WILD_MAX_WAVES = 6;
 
 /** 학교 영역을 등록할 때 위치 오차가 이보다 크면(m) 그 점은 넣지 않는다 */
 export const AREA_MAX_ERROR_M = 25;

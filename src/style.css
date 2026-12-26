@@ -231,3 +231,4 @@ a.btn{text-decoration:none;text-align:center}
 @media print{.bigqr{display:none}}
 .badges{grid-template-columns:repeat(6,1fr)}
 .badges .dexcell{cursor:default}
+#srSum.warn{color:var(--warn)}

@@ -18,7 +18,7 @@ import { draw } from './draw.js';
 import { load, save as store, clear, saveKeep, loadKeep, saveSchool, loadSchool } from './storage.js';
 import { SPOTS, MOBS } from './config/spots.js';
 import {
-  readSchoolCode, placeCheck, spotTimes, isOpen, spotsReady, encounter, openedToday, openSpot, wildSpots,
+  readSchoolCode, placeCheck, spotTimes, isOpen, spotsReady, encounter, openedToday, openSpot, wildSpots, nextWild, readRuleQr, ruleOn,
   spotOf, isEasy, beatenToday, beatSpot, schoolMealDone, lapGoal, addWalk,
 } from './spots.js';
 import { drawMap } from './map.js';
@@ -302,17 +302,18 @@ function render() {
 
 /* ---------- 튼튼 스팟 ---------- */
 /** 여는 시간을 채웠거나 체험 주소일 때만 학생 화면에 보임 */
-const spotsOn = () => spotsReady() || isDemo(location.search);
+const spotsOn = () => spotsReady() || isDemo(location.search) || !!ruleOn(S, today());
 const spotMsg = (t, warn = false) => { $('spotMsg').textContent = t; $('spotMsg').classList.toggle('warn', warn); };
 const clockMin = () => new Date().getHours() * 60 + new Date().getMinutes();
-const wildNow = day => wildSpots(S, day, clockMin(), { demo: isDemo(location.search) });
+const wildOpt = day => ({ demo: isDemo(location.search), rule: ruleOn(S, day) });
+const wildNow = day => wildSpots(S, day, clockMin(), wildOpt(day));
 /** 스팟의 지금 상태: beaten 물리침 · fight 만났고 미션 남음 · open 몹이 나타남 · closed 닫혔거나 몹이 없음 */
 function spotState(p, day) {
   if (beatenToday(S, day).includes(p.id)) return { k: 'beaten', text: '✓ 물리쳤어요' };
   if (openedToday(S, day).includes(p.id)) return { k: 'fight', text: '미션이 남았어요' };
   if (wildNow(day).includes(p.id)) return { k: 'open', text: '❗ 몹이 나타났어요' };
-  if (isDemo(location.search) || isOpen(p, day, clockMin())) return { k: 'closed', text: '지금은 조용해요' };
-  const t = spotTimes(p, day);
+  if (isDemo(location.search) || isOpen(p, day, clockMin(), wildOpt(day))) return { k: 'closed', text: '지금은 조용해요' };
+  const t = spotTimes(p, day, wildOpt(day));
   return { k: 'closed', text: t.length ? t.map(x => x.join('~')).join(' · ') : '오늘은 쉬어요' };
 }
 const CLS = { beaten: ' got', fight: ' open', open: ' open', closed: '' };
@@ -340,8 +341,10 @@ function renderSpots() {
     return `<button class="pin ${st.k}" type="button" style="${at}" data-fight="${p.id}" aria-label="${p.name}, ${st.text}"><i>${mob ? mob.icon : st.k === 'open' ? '❗' : p.icon}</i><span>${st.k === 'beaten' ? '✓ ' : ''}${p.name}</span></button>`;
   }).join('');
   $('spotPanel').querySelectorAll('[data-fight]').forEach(b => b.onclick = () => pickSpot(b.dataset.fight));
+  const next = nextWild(S, day, clockMin(), wildOpt(day)), rule = ruleOn(S, day);
+  $('spotNext').textContent = `${rule ? `📢 선생님이 정한 장소에 나와요 (${Number(rule.until.slice(5, 7))}/${Number(rule.until.slice(8))}까지). ` : ''}${next === null ? '오늘 나올 몹은 다 나왔어요.' : `다음 몹은 ${fromMin(next)}에 나와요.`}`;
   $('spotSchool').textContent = (loadSchool() ? '학교를 등록했어요. 지도에서 몹을 찾아봐요.' : '처음 한 번만 선생님이 보여 주는 학교 QR을 찍어요.')
-    + (isDemo(location.search) ? ' (체험 주소: 시간을 보지 않고, 몹 자리가 10분마다 바뀌어요. 학교 등록 없이도 해 볼 수 있어요)' : '');
+    + (isDemo(location.search) ? ' (체험 주소: 여는 시간을 보지 않아요. 학교 등록 없이도 해 볼 수 있어요)' : '');
 }
 /** 위치를 한 번만 읽음. 거부했거나 못 읽으면 null (그냥 열기) */
 const whereAmI = () => new Promise(done => {
@@ -350,16 +353,28 @@ const whereAmI = () => new Promise(done => {
     ({ coords: c }) => done({ lat: c.latitude, lng: c.longitude, accuracy: c.accuracy }), () => done(null),
     { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
 });
-function onSchoolQr(text) {
-  if (!readSchoolCode(text)) { spotMsg('학교 QR이 아니에요. 선생님이 보여 주는 학교 QR을 찍어 주세요.', true); return; }
-  if (!saveSchool(text.trim())) { spotMsg('이 브라우저에서는 저장이 안 돼서 학교를 등록할 수 없어요.', true); return; }
-  spotMsg('우리 학교를 등록했어요! 지도에서 몹을 찾아봐요.'); renderSpots();
+/** 선생님이 띄운 QR (학교 · 몹 띄우기). 알아보고 처리했으면 학생에게 보여 줄 말, 아니면 null */
+function teacherQr(text) {
+  if (readSchoolCode(text)) return saveSchool(text.trim()) ? '우리 학교를 등록했어요! 지도에서 몹을 찾아봐요.' : '이 브라우저에서는 저장이 안 돼서 학교를 등록할 수 없어요.';
+  const r = readRuleQr(text);
+  if (!r) return null;
+  if (r.until < today()) return '기간이 지난 QR이에요.';
+  S.rule = r; save(); render();
+  return '📢 몹 띄우기를 받았어요! [📍 스팟] 지도에서 찾아봐요.';
 }
+function onSpotQr(text) {
+  const t = teacherQr(text);
+  if (t) renderSpots();
+  spotMsg(t || '학교 QR이나 몹 띄우기 QR이 아니에요. 선생님이 보여 주는 QR을 찍어 주세요.', !t);
+}
+// 선생님 도구의 [이 기기에 바로 적용] · [기본으로 되돌리기]
+document.addEventListener('spotrule', e => { if (!S) { toast('먼저 알을 받아 주세요.'); return; } S.rule = readRuleQr(e.detail); save(); render(); openPanel('spotPanel'); });
+setInterval(() => { if (S && !$('spotPanel').hidden) renderSpots(); }, 30000); // 열어 둔 지도에도 새 몹이 나오게
 async function arrive(p) {
   const day = today(), gone = () => { $('spotFound').hidden = true; renderSpots(); spotMsg('몹이 다른 곳으로 갔어요. 지도에서 다시 찾아봐요.', true); };
   if (!wildNow(day).includes(p.id)) { gone(); return; }
-  const area = readSchoolCode(loadSchool()), onField = p.id === 'field' && area && area.field;
-  if (!area && !isDemo(location.search)) { spotMsg('먼저 학교 QR을 한 번 찍어 주세요. 선생님께 보여 달라고 해요.', true); return; }
+  const area = readSchoolCode(loadSchool()), onField = p.id === 'field' && area && area.field, rule = ruleOn(S, day);
+  if (!area && !isDemo(location.search) && !(rule && rule.end)) // 선생님이 시간을 정해 직접 띄운 때는 학교 등록 없이도 { spotMsg('먼저 학교 QR을 한 번 찍어 주세요. 선생님께 보여 달라고 해요.', true); return; }
   if (area) {
     spotMsg('도착했는지 확인하고 있어요…');
     const mine = S; $('bArrive').disabled = true;
@@ -533,6 +548,8 @@ async function renderAlbum() {
 const classMsg = (t, warn = false) => { $('classMsg').textContent = t; $('classMsg').classList.toggle('warn', warn); };
 const CLASS_FAIL = { format: '오늘 수업 QR이 아니에요. 선생님이 띄운 QR을 찍어 주세요.', day: '오늘 만든 QR이 아니에요.', time: '수업 QR 시간이 지났어요. 선생님께 새로 띄워 달라고 해요.', done: '이 교시는 이미 받았어요.', max: '오늘은 수업 QR을 다 받았어요.' };
 function onClassQr(text) {
+  const t = teacherQr(text);
+  if (t) { classMsg(t); return; }
   const q = readClassQr(text, todayKey(0), clockMin()); // 하루 넘기기와 상관없이 실제 날짜·시각으로 확인
   if (!q.ok) { classMsg(CLASS_FAIL[q.reason], true); return; }
   const r = attendClass(S, today(), q); save(); renderQuests();
@@ -772,7 +789,7 @@ $('kSpot').onclick = () => openPanel('spotPanel');
 $('bAlbum').onclick = () => openPanel('albumPanel');
 $('bClassScan').onclick = () => startScan({ video: $('classVideo'), start: $('bClassScan'), stop: $('bClassStop'), msg: classMsg, onText: onClassQr });
 $('bClassStop').onclick = () => { stopScan(); classMsg(''); };
-$('bSpotScan').onclick = () => startScan({ video: $('spotVideo'), start: $('bSpotScan'), stop: $('bSpotStop'), msg: spotMsg, onText: onSchoolQr });
+$('bSpotScan').onclick = () => startScan({ video: $('spotVideo'), start: $('bSpotScan'), stop: $('bSpotStop'), msg: spotMsg, onText: onSpotQr });
 $('bSpotStop').onclick = () => { stopScan(); spotMsg(''); };
 $('bPrivacy').onclick = () => openPanel('privacyPanel');
 $('annOk').onclick = () => { $('annModal').hidden = true; showAnniversary(); }; // 남은 기념일이 있으면 이어서

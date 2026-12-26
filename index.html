@@ -168,10 +168,11 @@
     <h2>📍 튼튼 스팟</h2>
     <p class="hint" id="spotSchool"></p>
     <video id="spotVideo" class="qrvideo" playsinline muted hidden></video>
-    <div class="btns"><button class="btn small ghost" id="bSpotScan" type="button">📷 학교 QR 찍기</button><button class="btn ghost" id="bSpotStop" type="button" hidden>찍기 그만</button></div>
+    <div class="btns"><button class="btn small ghost" id="bSpotScan" type="button">📷 선생님 QR 찍기</button><button class="btn ghost" id="bSpotStop" type="button" hidden>찍기 그만</button></div>
     <p class="hint" id="spotMsg" aria-live="polite"></p>
     <div class="linebox" id="spotFound" hidden></div>
     <div class="spotmap" id="spotMap"><canvas id="mapCv" aria-hidden="true"></canvas><div id="mapPins"></div></div>
+    <p class="hint" id="spotNext"></p>
     <p class="hint">❗ 가 뜬 곳에 몹이 숨어 있어요. 누르고 걸어가요. 자리는 시간마다 바뀌고 친구와 달라요. 위쪽이 북쪽이에요.</p>
     <details class="rule"><summary>스팟 목록 · 여는 시간</summary><div class="spotlist" id="spotList"></div></details>
     <p class="note">[도착했어요]를 누르면 학교 안인지 보려고 위치를 <b>한 번만</b> 확인하고 바로 버려요. 운동장 걷기를 고르면 걷는 동안만 거리를 재고 버려요. 저장하거나 보내지 않아요. 위치를 허용하지 않아도 다른 미션으로 똑같이 할 수 있어요.</p>
@@ -249,6 +250,21 @@
     <label>선생님 퀘스트 (선택, 30자)<input id="cqQuest" maxlength="30" placeholder="예: 이번 주 줄넘기 100번"></label>
     <p class="hint warn" id="cqMsg" aria-live="polite"></p>
     <button class="btn" id="bClassQr" type="button">수업 QR 띄우기</button>
+    <div class="sub2">몹 띄우기</div>
+    <p class="hint">장소와 시간을 정해 QR로 띄우면, 찍은 학생에게 정한 날까지 그대로 나와요. 서버가 없어서 바꾸면 QR을 다시 찍어야 해요.</p>
+    <div class="chips" id="srMode"></div>
+    <p class="hint">나올 장소와 몹</p>
+    <div class="chips" id="srSpots"></div>
+    <div class="row">
+      <label>한 번에 몇 곳<input id="srCount" type="number" inputmode="numeric" min="1" max="7" value="2"></label>
+      <label>몇 분마다 새로<input id="srRegen" type="number" inputmode="numeric" min="0" max="120" value="10"></label>
+      <label>함께하는 학생 수<input id="srUsers" type="number" inputmode="numeric" min="1" max="5000" value="30"></label>
+      <label>한곳 최대 인원<input id="srCap" type="number" inputmode="numeric" min="1" max="500" value="15"></label>
+      <label>지금부터 몇 분 (0 = 원래 여는 시간)<input id="srMin" type="number" inputmode="numeric" min="0" max="240" value="50"></label>
+      <label>며칠까지<input id="srUntil" type="date"></label>
+    </div>
+    <p class="note" id="srSum" aria-live="polite"></p>
+    <div class="btns"><button class="btn" id="bRuleQr" type="button">몹 띄우기 QR</button><button class="btn ghost" id="bRuleHere" type="button">이 기기에 바로 적용</button><button class="btn ghost" id="bRuleOff" type="button">기본으로 되돌리기</button></div>
     <div class="sub2">학교 영역 등록</div>
     <p class="hint">모서리마다 서서 [현재 위치 추가]를 눌러요. 경계를 따라 한 방향으로 차례대로 돌아요. 위치는 이 화면에만 있고 창을 닫으면 지워지니, 끝나면 학교 코드를 복사해 두세요.</p>
     <div class="chips" id="areaKinds"></div>
@@ -272,7 +288,7 @@
 </div>
 <div id="posters"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<div class="bigqr" id="bigQr" role="dialog" aria-modal="true" aria-label="오늘 수업 QR" hidden><h2 id="bigQrTitle"></h2><div id="bigQrSvg"></div><p id="bigQrText"></p><button class="btn" id="bigQrClose" type="button">닫기</button></div>
+<div class="bigqr" id="bigQr" role="dialog" aria-modal="true" aria-label="선생님 QR" hidden><h2 id="bigQrTitle"></h2><div id="bigQrSvg"></div><p id="bigQrText"></p><button class="btn" id="bigQrClose" type="button">닫기</button></div>
 <div class="modal" id="annModal" role="dialog" aria-modal="true" aria-labelledby="annTitle" hidden>
   <div class="card ann">
     <div class="annfx" aria-hidden="true">🎉</div>
