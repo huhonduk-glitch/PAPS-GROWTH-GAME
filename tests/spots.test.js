@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { SPOTS, MOBS, WEEKLY_BOSSES, OPEN_TIMES, HOLIDAY_SPOTS, SPOT_REWARD, SPOT_DAILY_XP_MAX, WILD, BODY_MISSIONS, BODY_PICK, BODY_AT } from '../src/config/spots.js';
 import {
-  missionsFor, wildSpots, nextWild, crowdWaves, makeRuleQr, readRuleQr, ruleOn, emptyAreas, addPoint, makeSchoolCode, readSchoolCode, distanceTo, placeCheck,
+  missionsFor, missionTime, wildSpots, nextWild, crowdWaves, makeRuleQr, readRuleQr, ruleOn, emptyAreas, addPoint, makeSchoolCode, readSchoolCode, distanceTo, placeCheck,
   spotTimes, isOpen, spotsReady, encounter, openSpot, openedToday,
   isEasy, beatSpot, beatenToday, lapGoal, addWalk,
 } from '../src/spots.js';
@@ -193,6 +193,22 @@ describe('맨몸운동 미션', () => {
   });
 });
 
+describe('시간 미션', () => {
+  it('글에서 시간과 횟수를 읽음', () => {
+    expect(missionTime('벽에 등 대고 무릎 굽혀 앉아 30초 버티기')).toEqual({ sec: 30, sets: 1, both: false });
+    expect(missionTime('제자리 걷기 1분')).toMatchObject({ sec: 60, sets: 1 });
+    expect(missionTime('한 발로 서서 양쪽 20초씩 버티기')).toEqual({ sec: 20, sets: 2, both: true });
+    expect(missionTime('엎드려 팔다리 들고 10초 버티기 3번')).toMatchObject({ sec: 10, sets: 3 });
+    expect(missionTime('두 팔 위로 뻗어 기지개 10초씩 3번')).toMatchObject({ sec: 10, sets: 3 });
+    expect(missionTime('스쿼트 15번')).toBe(null);
+  });
+  it("'초·분' 이 들어간 미션은 모두 2분 안에 잼", () => missions.filter(t => /초|분/.test(t)).forEach(t => { const m = missionTime(t); expect(m, t).toBeTruthy(); expect(m.sec * m.sets).toBeLessThanOrEqual(120); }));
+  it('다 재지 않으면 물리칠 수 없음', () => {
+    const d = '2026-12-23', S = newState(newPet('튼튼이', statsFromInputs({ cardio: 3, strength: 3, flex: 3, power: 3, height: 160 }), d), d, 0), m = { text: '플랭크 30초' };
+    openSpot(S, d, 'gym'); expect(beatSpot(S, d, 'gym', m)).toEqual({ ok: false, reason: 'time' }); expect(beatSpot(S, d, 'gym', m, true).ok).toBe(true);
+  });
+});
+
 describe('몹 만나기 · 열기', () => {
   it('체육관 보스는 월요일마다 바뀌고 4주에 한 바퀴', () => {
     const gym = SPOTS.find(s => s.id === 'gym'), name = d => encounter(gym, d).mob.name;
@@ -213,7 +229,7 @@ describe('몹 만나기 · 열기', () => {
 describe('물리치기', () => {
   const d = '2026-12-23', of = id => SPOTS.find(s => s.id === id);
   const start = (g = {}) => newState(newPet('튼튼이', statsFromInputs({ cardio: 3, strength: 3, flex: 3, power: 3, height: 160, ...g }), d), d, 0);
-  const play = (S, id, day = d) => { openSpot(S, day, id); const m = encounter(of(id), day).missions.find(x => !x.walk && !x.meal); return beatSpot(S, day, id, m); };
+  const play = (S, id, day = d) => { openSpot(S, day, id); const m = encounter(of(id), day).missions.find(x => !x.walk && !x.meal); return beatSpot(S, day, id, m, true); };
   it('코인·경험치·몹 도감, 하루 한 번', () => {
     const S = start();
     expect(beatSpot(S, d, 'main', of('main').missions[0])).toEqual({ ok: false, reason: 'closed' }); // QR 을 안 찍음
