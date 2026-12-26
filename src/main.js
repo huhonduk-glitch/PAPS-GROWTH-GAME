@@ -10,7 +10,7 @@ import {
   dexEntries, itemOf, buyItem, wearItem, takeOff, wearLook, pendingAnniversaries, celebrate, pickLine, dayRnd, greeting,
   keepOnRestart, applyKeep,
 } from './game.js';
-import { LOW_HP_WARN, EXAM_REST_MAX_DAYS, DAILY_ALL_CLEAR_BONUS, QUEST_CHEER_MS } from './config/game.js';
+import { TEACHER_QUEST_COIN, LOW_HP_WARN, EXAM_REST_MAX_DAYS, DAILY_ALL_CLEAR_BONUS, QUEST_CHEER_MS } from './config/game.js';
 import { ITEMS, ITEM_CATEGORIES } from './config/items.js';
 import { INDOOR_KINDS } from './config/dialogues.js';
 import { STAGE_LABEL } from './config/dex.js';
@@ -24,6 +24,9 @@ import {
 import { drawMap } from './map.js';
 import { MAP_W, MAP_H, MAP_TOP, PINS } from './config/map.js';
 import { startScan, stopScan } from './scan.js';
+import { startPaps, recordPaps, sealNote, openNote, sealedNote, openedNotes, albumOf } from './season.js';
+import { drawAlbum } from './album.js';
+import { readClassQr, attendClass, teacherQuest, finishTeacherQuest } from './classqr.js';
 import { readCode, codeError, measuredText } from './pelog.js';
 import { isDemo, showDemoButtons } from './demo.js';
 import { mdToHtml } from './privacy.js';
@@ -67,11 +70,18 @@ function openSetup(mode) {
   $('bCreate').textContent = mode === 'new' ? '알 받기' : '새 기록으로 바꾸기';
   $('bSetupCancel').hidden = mode === 'new';
   closePanels(); $('setup').hidden = false; renderLineBox();
+  codeRead = null; $('pelogCode').value = ''; $('sNote').value = '';
   if (mode !== 'new') $('setup').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 /* ---------- PE LOG 코드로 등급 불러오기 (서버 없음 · 코드에는 등급·측정일만) ---------- */
 const GRADE_SELECTS = { cardio: 'sCardio', strength: 'sStr', flex: 'sFlex', power: 'sPow' };
+let codeRead = null; // 방금 읽은 PE LOG 코드 {date, grades}
+/** 화면의 등급이 코드 그대로면 코드 기록(측정일 포함), 손으로 고쳤으면 오늘 직접 넣은 기록 */
+function papsInput(day) {
+  const g = formInputs(), same = codeRead && STAT_KEYS.every(k => !codeRead.grades[k] || codeRead.grades[k] === g[k]);
+  return same ? [codeRead.grades, codeRead.date, true] : [g, day, false];
+}
 const GRADE_NAMES = { cardio: '심폐지구력', strength: '근력·근지구력', flex: '유연성', power: '순발력' };
 function pelogMsg(text, warn = false) { $('pelogMsg').textContent = text; $('pelogMsg').classList.toggle('warn', warn); }
 /** 코드를 읽어 등급 칸을 채운다. 빈칸 등급은 학생이 고르게 비워 두고, 채운 등급도 고칠 수 있음 */
@@ -79,6 +89,7 @@ function applyCode(text, fromQr = false) {
   const r = readCode(text);
   if (!r.ok) { pelogMsg(codeError(r.reason, fromQr), true); $('pelogCode').focus(); return false; }
   $('pelogCode').value = String(text).toUpperCase().trim();
+  codeRead = { date: r.date, grades: r.grades };
   const blank = [];
   Object.entries(GRADE_SELECTS).forEach(([k, id]) => {
     const g = r.grades[k], label = $(id).closest('label');
@@ -244,9 +255,9 @@ function chips(box, items, isOn, onTap) {
 function syncChips() { chipSets.forEach(box => [...box.children].forEach(b => b._sync())); }
 
 /* ---------- 화면 ---------- */
-const PANELS = { infoPanel: () => renderInfo(), dexPanel: () => renderDex(), shopPanel: () => renderShop(), spotPanel: () => { spotMsg(''); $('spotFound').hidden = true; renderSpots(); }, privacyPanel: () => { $('privacyBody').innerHTML = mdToHtml(privacyMd); } };
+const PANELS = { infoPanel: () => renderInfo(), dexPanel: () => renderDex(), albumPanel: () => renderAlbum(), shopPanel: () => renderShop(), spotPanel: () => { spotMsg(''); $('spotFound').hidden = true; renderSpots(); }, privacyPanel: () => { $('privacyBody').innerHTML = mdToHtml(privacyMd); } };
 function openPanel(id) { closePanels(); $(id).hidden = false; $(id).scrollIntoView({ behavior: 'smooth', block: 'start' }); if (PANELS[id]) PANELS[id](); }
-function closePanels() { stopScan(); stopWalk(); ['exPanel', 'mealPanel', 'infoPanel', 'dexPanel', 'shopPanel', 'spotPanel', 'privacyPanel'].forEach(i => $(i).hidden = true); if (S) $('setup').hidden = true; }
+function closePanels() { stopScan(); stopWalk(); ['exPanel', 'mealPanel', 'infoPanel', 'dexPanel', 'shopPanel', 'spotPanel', 'albumPanel', 'privacyPanel'].forEach(i => $(i).hidden = true); if (S) $('setup').hidden = true; }
 let toastT;
 function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2800); }
 let cheerUntil = 0;
@@ -489,6 +500,49 @@ function showAnniversary() {
   say('🎉 오늘은 기념일이에요!', true);
 }
 
+/** 다시 잰 날: 오른 종목 축하 + 지난 쪽지 열기. 등급이 내려가도 탓하지 않음 */
+function showSeason(r, note) {
+  const it = r.item && itemOf(r.item);
+  $('annTitle').textContent = r.up.length ? `${r.up.map(k => STAT_NAMES[k]).join(' · ')} 등급이 올랐어요!` : r.season ? '새 시즌을 시작해요!' : '지난날의 나에게서 쪽지가 왔어요!';
+  $('annText').textContent = r.up.length ? `새 칭호 「${r.title}」를 받았어요. 꾸준히 움직인 덕분이에요!` : r.season ? (r.down.length ? '괜찮아요. 다음엔 같이 올려 봐요!' : '지난번 체력을 잘 지켰어요!') : '';
+  $('annGift').textContent = [r.coin ? `코인 +${r.coin}` : '', it ? `한정 선물 ${it.icon} ${it.name}` : '', note ? `💌 ${note.made}의 나: “${note.text}”` : ''].filter(Boolean).join(' · ');
+  $('annModal').hidden = false;
+  if (r.up.length) say('🎉 체력이 자랐어요!', true);
+}
+
+/* ---------- 튼튼 앨범 ---------- */
+async function renderAlbum() {
+  const mine = S;
+  $('albumMsg').textContent = '앨범을 그리고 있어요…'; $('albumImg').hidden = $('albumSave').hidden = true;
+  try {
+    const A = albumOf(S, today()), url = await drawAlbum(S, A);
+    if (S !== mine) return;
+    $('albumImg').src = $('albumSave').href = url; $('albumImg').hidden = $('albumSave').hidden = false;
+    $('albumImg').alt = `${S.pet.name} 앨범: ${speciesName(S.pet)}, 함께한 지 ${A.days}일, 연속 기록 최고 ${A.best}일, 무지개 식단 ${A.rainbow}번`;
+    $('albumMsg').textContent = '저장이 안 되면 그림을 길게 눌러 저장해요.';
+  } catch { $('albumMsg').textContent = '앨범을 그리지 못했어요. 다시 열어 주세요.'; }
+}
+
+/* ---------- 오늘 수업 QR · 선생님 퀘스트 ---------- */
+const classMsg = (t, warn = false) => { $('classMsg').textContent = t; $('classMsg').classList.toggle('warn', warn); };
+const CLASS_FAIL = { format: '오늘 수업 QR이 아니에요. 선생님이 띄운 QR을 찍어 주세요.', day: '오늘 만든 QR이 아니에요.', time: '수업 QR 시간이 지났어요. 선생님께 새로 띄워 달라고 해요.', done: '이 교시는 이미 받았어요.', max: '오늘은 수업 QR을 다 받았어요.' };
+function onClassQr(text) {
+  const q = readClassQr(text, todayKey(0), clockMin()); // 하루 넘기기와 상관없이 실제 날짜·시각으로 확인
+  if (!q.ok) { classMsg(CLASS_FAIL[q.reason], true); return; }
+  const r = attendClass(S, today(), q); save(); renderQuests();
+  const news = r.quest ? ' 📢 선생님 퀘스트가 왔어요!' : '';
+  if (!r.ok) { classMsg(CLASS_FAIL[r.reason] + news, !r.quest); return; }
+  classMsg(`${q.cls} ${q.period}교시 수업 참여! 코인 +${r.coin}.${news}`); say(`수업에서 함께 움직였어요! 코인 +${r.coin}`, QUEST_CHEER_MS);
+}
+function renderTeacherQuest() {
+  const q = teacherQuest(S, today()), box = $('teacherQuest');
+  box.hidden = !q; if (!q) return;
+  box.innerHTML = `<div class="quest${q.done ? ' done' : ''}"><span class="qbox" aria-hidden="true">${q.done ? '✓' : ''}</span><span class="qtitle">📢 선생님 퀘스트: ${esc(q.title)} <span class="hint">(${Number(q.until.slice(5, 7))}/${Number(q.until.slice(8))}까지)</span></span>`
+    + (q.done ? `<span class="qok">완료 🪙${TEACHER_QUEST_COIN}</span>` : `<button class="btn small" type="button">했어요 <span class="qc">+${TEACHER_QUEST_COIN}</span></button>`) + '</div>';
+  const b = box.querySelector('button');
+  if (b) b.onclick = () => { const c = finishTeacherQuest(S, today()); save(); renderQuests(); if (c) say(`선생님 퀘스트를 해냈어요! 코인 +${c}`, QUEST_CHEER_MS); };
+}
+
 /* ---------- 오늘의 퀘스트 (코인만 · 경험치·체력·진화와 따로) ---------- */
 let photoQuest = null;
 function renderQuests() {
@@ -509,6 +563,7 @@ function renderQuests() {
     if (q.verify === 'photo') { photoQuest = q.id; $('questPhoto').value = ''; $('questPhoto').click(); }
     else finishQuest(q.id, 'tap');
   });
+  renderTeacherQuest();
 }
 function finishQuest(id, verify) {
   const r = completeQuest(S, today(), id, verify);
@@ -546,6 +601,12 @@ function renderInfo() {
   }
   $('evoBox').innerHTML = `<div class="ln"><span class="sw" style="background:rgb(${L.c})"></span>${esc(speciesName(p))} · ${L.n} 계통</div><div>${evo}</div><div class="hint">지금까지 운동: ${tr}</div><div class="hint">🔥 연속 기록 ${dayStreak(S, t)}일 (퀘스트 1개 이상, 또는 운동 + 끼니 인증한 날 · 휴식일·휴식권은 안 끊겨요)</div>`;
   $('stats').innerHTML = STAT_KEYS.map(k => { const g = p.stats[k] - p.base[k]; return `<div class="stat"><b>${p.stats[k]}</b><span>${STAT_NAMES[k]}</span>${g > 0 ? `<em>+${g}</em>` : ''}</div>`; }).join('');
+  // 칭호 · 쪽지
+  const seal = sealedNote(S), notes = openedNotes(S);
+  $('noteBox').hidden = !(seal || notes.length || (S.titles || []).length);
+  $('noteBox').innerHTML = ((S.titles || []).length ? `<div class="ln">🏅 ${S.titles.map(esc).join(' · ')}</div>` : '')
+    + (seal ? `<div>💌 미래의 나에게 쓴 쪽지가 잠겨 있어요 <span class="hint">(${seal.made} · PAPS를 다시 넣는 날 열려요)</span></div>` : '')
+    + notes.map(c => `<div>💌 <span class="hint">${c.made}의 나</span> “${esc(c.text)}”</div>`).join('');
   // 오늘
   const T = S.logs[t], m = exMinutes(T), grp = dayGroups(T);
   $('todayBox').innerHTML = `<div class="prog"><span>운동 ${m}분 <span class="hint">(기본 ${RULES.exGoal} · 권장 ${RULES.exGoalPlus})</span></span><span class="bar"><i style="width:${clamp(m / RULES.exGoalPlus * 100, 0, 100)}%"></i></span><span class="${m >= RULES.exGoal ? 'ok' : ''}">${m >= RULES.exGoalPlus ? '권장 ✓' : m >= RULES.exGoal ? '기본 ✓' : ''}</span></div>`
@@ -682,11 +743,16 @@ $('bCreate').onclick = () => {
   if (blank.length) { toast(`${blank.join(', ')} 등급을 골라 주세요.`); $(GRADE_SELECTS[Object.keys(GRADE_NAMES).find(k => blank.includes(GRADE_NAMES[k]))]).focus(); return; }
   stopScan();
   if (setupMode === 'remeasure' && S) {
-    remeasure(S, formInputs()); save(); $('setup').hidden = true; render(); openPanel('infoPanel');
-    toast('새 PAPS·인바디 기록으로 바꿨어요.'); return;
+    const day = today(), r = recordPaps(S, ...papsInput(day));
+    remeasure(S, formInputs());
+    const note = openNote(S, day); sealNote(S, day, $('sNote').value); $('sNote').value = ''; codeRead = null;
+    save(); $('setup').hidden = true; render(); openPanel('infoPanel');
+    if (r.season || note) showSeason(r, note); else toast('새 PAPS·인바디 기록으로 바꿨어요.');
+    return;
   }
   const t = todayKey(pendingOffset);
   S = applyKeep(newState(newPet($('sName').value, statsFromInputs(formInputs()), t), t, pendingOffset), loadKeep());
+  startPaps(S, ...papsInput(t)); sealNote(S, t, $('sNote').value); $('sNote').value = ''; codeRead = null;
   saveKeep(null);
   save(); $('setup').hidden = true; render();
   say(`${S.pet.name}의 ${LINES[S.pet.line].n} 알을 받았어요! 운동이나 식단을 인증하면 깨어나요.`, true);
@@ -697,6 +763,9 @@ $('questPhoto').onchange = onQuestPhoto;
 $('kDex').onclick = () => openPanel('dexPanel');
 $('kShop').onclick = () => openPanel('shopPanel');
 $('kSpot').onclick = () => openPanel('spotPanel');
+$('bAlbum').onclick = () => openPanel('albumPanel');
+$('bClassScan').onclick = () => startScan({ video: $('classVideo'), start: $('bClassScan'), stop: $('bClassStop'), msg: classMsg, onText: onClassQr });
+$('bClassStop').onclick = () => { stopScan(); classMsg(''); };
 $('bSpotScan').onclick = () => startScan({ video: $('spotVideo'), start: $('bSpotScan'), stop: $('bSpotStop'), msg: spotMsg, onText: onSpotQr });
 $('bSpotStop').onclick = () => { stopScan(); spotMsg(''); };
 $('bPrivacy').onclick = () => openPanel('privacyPanel');

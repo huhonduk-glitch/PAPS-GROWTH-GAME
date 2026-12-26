@@ -34,4 +34,9 @@ export const ITEMS = [
   { id: 'prop_medal', name: '150일 기념 금메달', category: 'prop', price: null, icon: '🥇', limited: true },
   { id: 'outfit_gold', name: '연속 7일 금빛 운동복', category: 'outfit', price: null, icon: '🟡', color: [246, 200, 70], limited: true },
   { id: 'hat_star', name: '연속 30일 별 머리띠', category: 'hat', price: null, icon: '🌟', limited: true },
+  // PAPS 재측정 시즌 한정 (오른 종목 수 1~4 — config/game.js 의 SEASON_REWARDS)
+  { id: 'season_sprout', name: '시즌 새싹', category: 'prop', price: null, icon: '🌱', limited: true },
+  { id: 'season_clover', name: '시즌 네잎클로버', category: 'prop', price: null, icon: '🍀', limited: true },
+  { id: 'season_rocket', name: '시즌 로켓', category: 'prop', price: null, icon: '🚀', limited: true },
+  { id: 'season_rainbow', name: '시즌 무지개 배경', category: 'bg', price: null, icon: '🌈', color: [206, 196, 246], limited: true },
 ];
