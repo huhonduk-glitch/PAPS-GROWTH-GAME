@@ -201,15 +201,16 @@ export function newState(pet, today, offset = 0) {
   };
 }
 
-/** 처음부터 다시 시작할 때 남기는 것: 도감 · 꾸미기 아이템(쓰던 것 포함) · 코인. 튼튼몬·경험치·기록은 새로 */
+/** 처음부터 다시 시작할 때 남기는 것: 도감(몹 도감 포함) · 꾸미기 아이템(쓰던 것 포함) · 코인. 튼튼몬·경험치·기록은 새로 */
 export function keepOnRestart(S) {
-  return S ? { coins: S.coins || 0, dex: [...(S.dex || [])], items: JSON.parse(JSON.stringify(S.items || emptyItems())) } : null;
+  return S ? { coins: S.coins || 0, dex: [...(S.dex || [])], mobs: [...(S.mobs || [])], items: JSON.parse(JSON.stringify(S.items || emptyItems())) } : null;
 }
 /** 새 알 상태에 남긴 것을 옮겨 담는다 (도감은 합침) */
 export function applyKeep(S, keep) {
   if (!keep) return S;
   S.coins = keep.coins || 0;
   S.dex = [...new Set([...(keep.dex || []), ...(S.dex || [])])];
+  if (keep.mobs && keep.mobs.length) S.mobs = [...new Set([...keep.mobs, ...(S.mobs || [])])];
   S.items = { owned: [...((keep.items && keep.items.owned) || [])], wear: { ...((keep.items && keep.items.wear) || {}) } };
   return S;
 }
@@ -223,7 +224,7 @@ export function remeasure(S, f) {
 }
 
 /** 경험치 더하기. 어른이 되는 순간 갈래를 정한다. 단계가 오르면 true */
-function addXp(S, n) {
+export function addXp(S, n) {
   const st0 = stageOf(S.pet.xp);
   S.pet.xp += n;
   const st1 = stageOf(S.pet.xp);

@@ -38,6 +38,7 @@
   <div class="subkeys" id="subkeys" hidden>
     <button class="btn ghost" id="kDex">📖 도감</button>
     <button class="btn ghost" id="kShop">🎒 꾸미기</button>
+    <button class="btn ghost" id="kSpot" hidden>📍 스팟</button>
   </div>
 
   <!-- 오늘의 퀘스트 (코인만 · 경험치·체력과 따로) -->
@@ -132,6 +133,27 @@
     <p class="hint" id="dexCount"></p>
     <div class="dexgrid" id="dexGrid"></div>
     <p class="note" id="dexDetail" aria-live="polite"></p>
+    <div class="field" id="mobDex" hidden>
+      <div class="sub2">몹 도감</div>
+      <p class="hint" id="mobCount"></p>
+      <div class="dexgrid" id="mobGrid"></div>
+      <p class="note" id="mobDetail" aria-live="polite"></p>
+    </div>
+    <div class="btns"><button class="btn ghost" data-close>닫기</button></div>
+  </section>
+
+  <!-- 튼튼 스팟: 여는 시간을 채웠거나 ?demo 일 때만 버튼이 보임 -->
+  <section class="card" id="spotPanel" hidden>
+    <h2>📍 튼튼 스팟</h2>
+    <p class="hint" id="spotSchool"></p>
+    <video id="spotVideo" class="qrvideo" playsinline muted hidden></video>
+    <div class="btns"><button class="btn" id="bSpotScan" type="button">📷 QR 찍기</button><button class="btn ghost" id="bSpotStop" type="button" hidden>찍기 그만</button></div>
+    <p class="hint" id="spotMsg" aria-live="polite"></p>
+    <div class="linebox" id="spotFound" hidden></div>
+    <div class="spotmap" id="spotMap"><canvas id="mapCv" aria-hidden="true"></canvas><div id="mapPins"></div></div>
+    <p class="hint">색이 밝은 곳이 지금 열린 스팟이에요. 지도는 실제 학교와 똑같지 않아요.</p>
+    <details class="rule"><summary>스팟 목록 · 여는 시간</summary><div class="spotlist" id="spotList"></div></details>
+    <p class="note">QR을 찍으면 학교 안인지 보려고 위치를 <b>한 번만</b> 확인하고 바로 버려요. 운동장 걷기를 고르면 걷는 동안만 거리를 재고 버려요. 저장하거나 보내지 않아요. 위치를 허용하지 않아도 QR과 다른 미션으로 똑같이 할 수 있어요.</p>
     <div class="btns"><button class="btn ghost" data-close>닫기</button></div>
   </section>
 
@@ -177,6 +199,11 @@
       <p class="hint">도감: 내 튼튼몬이 자라며 만난 모습이 색으로 채워져요. 어른 모습은 어떤 운동을 많이 했는지에 따라 달라져요.</p>
       <p class="hint">기념일: 알을 받은 지 7·30·50·100·150일, 연속 기록 7·30일이 되면 축하하고 한정 꾸미기를 선물해요.</p>
     </details>
+    <details class="rule" id="spotRule" hidden><summary>튼튼 스팟</summary>
+      <p class="hint">학교 곳곳의 QR을 찍으면 나쁜 습관 몬스터가 나타나요. 운동 미션을 하고 [했어요!]를 누르면 물리쳐요. 능력치가 높으면 미션이 조금 짧아져요.</p>
+      <p class="hint">스팟마다 하루 한 번 코인 +2와 경험치 +3, 체육관 보스는 코인 +4와 경험치 +5, 기숙사는 코인 +4예요. 스팟 경험치는 하루 10까지예요.</p>
+      <p class="hint">쉬는 시간·점심시간·방과후처럼 정해진 시간에만 열려요. 뛰어가지 말고 걸어가요.</p>
+    </details>
     <div class="btns" id="demo" hidden>
       <button class="btn ghost small" id="bNext">체험용: 하루 넘기기</button>
       <button class="btn ghost small" id="bReset">처음부터 다시</button>
@@ -187,6 +214,26 @@
     </div>
   </section>
 
+  <!-- 선생님 설정 도구: ?demo 주소에서만 보임 (src/teacher.js) -->
+  <section class="card" id="teacher" hidden>
+    <h2>🧑‍🏫 선생님 설정 도구</h2>
+    <div class="sub2">학교 영역 등록</div>
+    <p class="hint">모서리마다 서서 [현재 위치 추가]를 눌러요. 경계를 따라 한 방향으로 차례대로 돌아요. 위치는 이 화면에만 있고 창을 닫으면 지워지니, 끝나면 학교 코드를 복사해 두세요.</p>
+    <div class="chips" id="areaKinds"></div>
+    <div class="btns"><button class="btn" id="bAreaAdd" type="button">📍 현재 위치 추가</button><button class="btn ghost" id="bAreaUndo" type="button">마지막 점 지우기</button></div>
+    <button class="btn ghost" id="bAreaMore" type="button" hidden>+ 제외할 곳 하나 더</button>
+    <p class="hint" id="areaMsg" aria-live="polite"></p>
+    <div class="areamap" id="areaMap"></div>
+    <label>학교 코드 (휴대폰에서 복사해 PC에 붙여 넣으면 이어서 할 수 있어요)<textarea id="areaText" rows="3" spellcheck="false" autocomplete="off"></textarea></label>
+    <p class="hint warn" id="areaShort"></p>
+    <div class="btns"><button class="btn" id="bAreaCopy" type="button">복사하기</button><button class="btn ghost" id="bAreaLoad" type="button">붙여 넣은 코드 불러오기</button><button class="btn ghost" id="bAreaClear" type="button">모두 지우기</button></div>
+    <p class="note">학교 코드와 학교 QR에는 학교 위치가 들어 있어요. 인터넷에 올리지 말고 학생에게 직접 보여 주세요.</p>
+    <button class="btn" id="bSchoolQr" type="button">학교 QR 만들기</button>
+    <div class="sub2">스팟 QR 포스터</div>
+    <p class="hint">스팟마다 A4 한 장이에요. 건물 입구 쪽, 사람이 멈춰 서도 안전한 곳에 붙여요.</p>
+    <div class="btns"><button class="btn" id="bPoster" type="button">스팟 QR 만들기</button><button class="btn ghost" id="bPosterPrint" type="button" hidden>🖨️ 인쇄하기</button></div>
+  </section>
+
   <!-- 개인정보 처리방침: 글은 portfolio/privacy.md (포트폴리오 사이트와 같은 원본) -->
   <section class="card" id="privacyPanel" hidden>
     <div class="policy" id="privacyBody"></div>
@@ -194,6 +241,7 @@
   </section>
   <footer class="foot"><button class="linkbtn" id="bPrivacy" type="button">🔒 개인정보 처리방침</button></footer>
 </div>
+<div id="posters"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="modal" id="annModal" role="dialog" aria-modal="true" aria-labelledby="annTitle" hidden>
   <div class="card ann">

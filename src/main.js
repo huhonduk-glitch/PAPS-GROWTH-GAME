@@ -15,9 +15,16 @@ import { ITEMS, ITEM_CATEGORIES } from './config/items.js';
 import { INDOOR_KINDS } from './config/dialogues.js';
 import { STAGE_LABEL } from './config/dex.js';
 import { draw } from './draw.js';
-import { load, save as store, clear, saveKeep, loadKeep } from './storage.js';
+import { load, save as store, clear, saveKeep, loadKeep, saveSchool, loadSchool } from './storage.js';
+import { SPOTS, MOBS } from './config/spots.js';
+import {
+  readSpotQr, readSchoolCode, placeCheck, spotTimes, isOpen, spotsReady, encounter, openedToday, openSpot,
+  spotOf, isEasy, beatenToday, beatSpot, schoolMealDone, lapGoal, addWalk,
+} from './spots.js';
+import { drawMap, mapBoxes, TILE, COLS, ROWS } from './map.js';
+import { startScan, stopScan } from './scan.js';
 import { readCode, codeError, measuredText } from './pelog.js';
-import { showDemoButtons } from './demo.js';
+import { isDemo, showDemoButtons } from './demo.js';
 import { mdToHtml } from './privacy.js';
 import privacyMd from '../portfolio/privacy.md?raw';
 
@@ -87,61 +94,10 @@ function applyCode(text, fromQr = false) {
 /** 빈칸인 등급 이름들 (알 받기 전에 확인) */
 const blankGrades = () => Object.entries(GRADE_SELECTS).filter(([, id]) => $(id).value === '').map(([k]) => GRADE_NAMES[k]);
 
-let scan = null; // QR 찍는 중 {stream, on}
-/** QR 읽는 방법: 브라우저 기능(BarcodeDetector)이 있으면 그것, 없으면(아이폰 등) jsQR 을 그때 불러옴 */
-async function qrReader() {
-  if ('BarcodeDetector' in window) {
-    try {
-      if ((await window.BarcodeDetector.getSupportedFormats()).includes('qr_code')) {
-        const bd = new window.BarcodeDetector({ formats: ['qr_code'] });
-        return async v => { const found = await bd.detect(v); return found[0] ? found[0].rawValue : null; };
-      }
-    } catch { /* 아래 jsQR 로 */ }
-  }
-  const { default: jsQR } = await import('jsqr');
-  const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
-  return async v => {
-    if (!v.videoWidth) return null;
-    const w = 480, h = Math.round(v.videoHeight * w / v.videoWidth);
-    c.width = w; c.height = h; x.drawImage(v, 0, 0, w, h);
-    const r = jsQR(x.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
-    return r ? r.data : null;
-  };
-}
-const CAM_FAIL = {
-  NotAllowedError: '카메라 권한을 허용하지 않았어요. 코드를 직접 입력해 주세요. (다시 찍으려면 브라우저 설정에서 카메라를 허용해요)',
-  SecurityError: '카메라 권한을 허용하지 않았어요. 코드를 직접 입력해 주세요.',
-  NotReadableError: '다른 앱이 카메라를 쓰고 있어요. 코드를 직접 입력해 주세요.',
-};
-async function startScan() {
-  if (scan) return;
-  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { pelogMsg('이 기기에서는 카메라를 쓸 수 없어요. 코드를 직접 입력해 주세요.', true); $('pelogCode').focus(); return; }
-  pelogMsg('카메라 권한을 물어보면 "허용"을 눌러 주세요.');
-  let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }); } catch (e) {
-    pelogMsg(CAM_FAIL[e && e.name] || '카메라를 찾을 수 없어요. 코드를 직접 입력해 주세요.', true); $('pelogCode').focus(); return;
-  }
-  scan = { stream, on: true };
-  const v = $('qrVideo');
-  v.srcObject = stream; v.hidden = false; $('bQrStop').hidden = false; $('bQr').hidden = true;
-  pelogMsg('QR을 네모 안에 비춰 주세요.');
-  try {
-    await v.play();
-    const read = await qrReader();
-    const tick = async () => {
-      if (!scan || !scan.on) return;
-      const text = await read(v).catch(() => null);
-      if (text) { stopScan(); applyCode(text, true); return; }
-      setTimeout(tick, 250);
-    };
-    tick();
-  } catch { stopScan(); pelogMsg('QR을 읽을 수 없어요. 코드를 직접 입력해 주세요.', true); }
-}
-function stopScan() {
-  if (scan) { scan.on = false; scan.stream.getTracks().forEach(t => t.stop()); scan = null; }
-  const v = $('qrVideo'); v.pause(); v.srcObject = null; v.hidden = true;
-  $('bQrStop').hidden = true; $('bQr').hidden = false;
-}
+const pelogScan = () => ({
+  video: $('qrVideo'), start: $('bQr'), stop: $('bQrStop'), msg: pelogMsg, alt: '코드를 직접 입력해 주세요.',
+  onText: t => applyCode(t, true), onFail: () => $('pelogCode').focus(),
+});
 
 /* ---------- 운동 인증 ---------- */
 function exInput() {
@@ -236,6 +192,8 @@ function onCertMeal() {
   else if (r.tier !== 'plain') sayLine('balanced_meal', ` 경험치 +${r.gain}`);
   else say(`${sel.slot} 인증했어요! 다음엔 한 가지 더 곁들여 봐요. +${r.gain}`);
   photos.meal = null; $('mealPrev').hidden = true; $('mealPhoto').value = '';
+  const caf = SPOTS.find(p => (p.missions || []).some(m => m.meal)), day = today(); // 급식실 미션 중이었으면 이어서
+  if (caf && openedToday(S, day).includes(caf.id) && !beatenToday(S, day).includes(caf.id) && schoolMealDone(S, day)) { openPanel('spotPanel'); showFound(caf, day); }
 }
 function slotByTime() {
   const h = new Date().getHours();
@@ -285,9 +243,9 @@ function chips(box, items, isOn, onTap) {
 function syncChips() { chipSets.forEach(box => [...box.children].forEach(b => b._sync())); }
 
 /* ---------- 화면 ---------- */
-const PANELS = { infoPanel: () => renderInfo(), dexPanel: () => renderDex(), shopPanel: () => renderShop(), privacyPanel: () => { $('privacyBody').innerHTML = mdToHtml(privacyMd); } };
+const PANELS = { infoPanel: () => renderInfo(), dexPanel: () => renderDex(), shopPanel: () => renderShop(), spotPanel: () => { spotMsg(''); $('spotFound').hidden = true; renderSpots(); }, privacyPanel: () => { $('privacyBody').innerHTML = mdToHtml(privacyMd); } };
 function openPanel(id) { closePanels(); $(id).hidden = false; $(id).scrollIntoView({ behavior: 'smooth', block: 'start' }); if (PANELS[id]) PANELS[id](); }
-function closePanels() { ['exPanel', 'mealPanel', 'infoPanel', 'dexPanel', 'shopPanel', 'privacyPanel'].forEach(i => $(i).hidden = true); if (S) $('setup').hidden = true; }
+function closePanels() { stopScan(); stopWalk(); ['exPanel', 'mealPanel', 'infoPanel', 'dexPanel', 'shopPanel', 'spotPanel', 'privacyPanel'].forEach(i => $(i).hidden = true); if (S) $('setup').hidden = true; }
 let toastT;
 function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2800); }
 let cheerUntil = 0;
@@ -314,7 +272,7 @@ function moodLine() {
 }
 function render() {
   const has = !!S;
-  $('keys').hidden = !has; $('questCard').hidden = !has; $('subkeys').hidden = !has;
+  $('keys').hidden = !has; $('questCard').hidden = !has; $('subkeys').hidden = !has; $('kSpot').hidden = $('spotRule').hidden = !spotsOn();
   $('demo').hidden = !showDemoButtons(has, location.search) || !$('resetConfirm').hidden; // 체험용은 ?demo 주소에서만
   if (!has) {
     $('setup').hidden = false; setupMode = 'new'; openSetupLabels();
@@ -328,6 +286,130 @@ function render() {
   if (performance.now() > cheerUntil) $('lcdMsg').textContent = moodLine();
   renderQuests();
   showAnniversary();
+}
+
+/* ---------- 튼튼 스팟 ---------- */
+/** 여는 시간을 채웠거나 체험 주소일 때만 학생 화면에 보임 */
+const spotsOn = () => spotsReady() || isDemo(location.search);
+const spotMsg = (t, warn = false) => { $('spotMsg').textContent = t; $('spotMsg').classList.toggle('warn', warn); };
+const clockMin = () => new Date().getHours() * 60 + new Date().getMinutes();
+/** 스팟의 지금 상태: beaten 물리침 · fight 열었고 미션 남음 · open 여는 시간 · closed */
+function spotState(p, day) {
+  if (beatenToday(S, day).includes(p.id)) return { k: 'beaten', text: '✓ 물리쳤어요' };
+  if (openedToday(S, day).includes(p.id)) return { k: 'fight', text: '미션이 남았어요' };
+  if (isOpen(p, day, clockMin())) return { k: 'open', text: '지금 열려 있어요' };
+  const t = spotTimes(p, day);
+  return { k: 'closed', text: t.length ? t.map(x => x.join('~')).join(' · ') : '오늘은 쉬어요' };
+}
+const CLS = { beaten: ' got', fight: ' open', open: ' open', closed: '' };
+function pickSpot(id) {
+  const p = spotOf(id), day = today(), st = spotState(p, day);
+  stopWalk();
+  if (st.k === 'fight' || st.k === 'beaten') { spotMsg(''); showFound(p, day); }
+  else { $('spotFound').hidden = true; spotMsg(st.k === 'open' ? `${p.name} 스팟이 열려 있어요. 가서 포스터 QR을 찍어요. 뛰지 말고 걸어가요.` : `${p.name}: ${st.text}`); }
+  $('spotMsg').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function renderSpots() {
+  const day = today(), all = SPOTS.map(p => ({ p, st: spotState(p, day) }));
+  $('spotList').innerHTML = all.map(({ p, st }) => `<div class="spot${CLS[st.k]}"><span class="swatch" aria-hidden="true">${p.icon}</span><b>${p.name}</b>${st.k === 'fight' ? `<button class="btn small" type="button" data-fight="${p.id}">미션 하기</button>` : `<span class="hint">${st.text}</span>`}</div>`).join('');
+  const cv = $('mapCv'); cv.width = COLS * TILE; cv.height = ROWS * TILE;
+  drawMap(cv.getContext('2d'), new Set(all.filter(x => x.st.k !== 'closed').map(x => x.p.id)));
+  $('mapPins').innerHTML = mapBoxes().map(b => {
+    const { p, st } = all.find(x => x.p.id === b.id), mob = st.k === 'fight' || st.k === 'beaten' ? encounter(p, day).mob : null;
+    const at = `left:${b.x / COLS * 100}%;top:${b.y / ROWS * 100}%;width:${b.w / COLS * 100}%;height:${b.h / ROWS * 100}%`;
+    return `<button class="pin ${st.k}" type="button" style="${at}" data-fight="${p.id}" aria-label="${p.name}, ${st.text}"><i>${mob ? mob.icon : p.icon}</i><span>${st.k === 'beaten' ? '✓ ' : ''}${p.name}</span></button>`;
+  }).join('');
+  $('spotPanel').querySelectorAll('[data-fight]').forEach(b => b.onclick = () => pickSpot(b.dataset.fight));
+  $('spotSchool').textContent = (loadSchool() ? '학교 QR을 등록했어요. 스팟에 붙은 QR을 찍어요.' : '처음 한 번은 선생님이 보여 주는 학교 QR을 찍어요. 그다음부터는 스팟 QR만 찍으면 돼요.')
+    + (isDemo(location.search) ? ' (체험 주소: 시간 검사는 건너뛰어요)' : '');
+}
+/** 위치를 한 번만 읽음. 거부했거나 못 읽으면 null (QR만으로 열기) */
+const whereAmI = () => new Promise(done => {
+  if (!navigator.geolocation) { done(null); return; }
+  navigator.geolocation.getCurrentPosition(
+    ({ coords: c }) => done({ lat: c.latitude, lng: c.longitude, accuracy: c.accuracy }), () => done(null),
+    { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+});
+const SPOT_QR_FAIL = {
+  format: '튼튼 스팟 QR이 아니에요. 스팟 포스터의 QR을 찍어 주세요.',
+  version: '튼튼몬 앱을 새로 고친 뒤 다시 찍어 주세요.',
+  unknown: '지금은 쓰지 않는 스팟이에요.',
+};
+async function onSpotQr(text) {
+  if (readSchoolCode(text)) {
+    if (!saveSchool(text.trim())) { spotMsg('이 브라우저에서는 저장이 안 돼서 학교를 등록할 수 없어요.', true); return; }
+    spotMsg('우리 학교를 등록했어요! 이제 스팟 QR을 찍어요.'); renderSpots(); return;
+  }
+  const r = readSpotQr(text);
+  if (!r.ok) { spotMsg(SPOT_QR_FAIL[r.reason], true); return; }
+  const p = r.spot, day = today();
+  if (openedToday(S, day).includes(p.id)) { showFound(p, day); spotMsg('오늘은 이미 연 스팟이에요. 내일 또 만나요.'); return; }
+  if (!isDemo(location.search) && !isOpen(p, day, clockMin())) {
+    const t = spotTimes(p, day);
+    spotMsg(t.length ? `지금은 ${p.name} 스팟이 닫혀 있어요. 여는 시간: ${t.map(x => x.join('~')).join(', ')}` : `오늘은 ${p.name} 스팟이 쉬어요.`, true); return;
+  }
+  const area = readSchoolCode(loadSchool());
+  if (!area) { spotMsg('먼저 학교 QR을 한 번 찍어 주세요. 선생님께 보여 달라고 해요.', true); return; }
+  spotMsg('학교 안인지 확인하고 있어요…');
+  const mine = S; $('bSpotScan').disabled = true;
+  const place = placeCheck(area, await whereAmI());
+  $('bSpotScan').disabled = false;
+  if (S !== mine) return; // 기다리는 동안 새 알로 다시 시작함
+  if (place === 'out') { spotMsg('학교 밖에 있는 것 같아요. 학교 안에서 다시 찍어 주세요.', true); return; }
+  if (place === 'exclude') { spotMsg('차가 다니는 곳이에요. 안전한 곳으로 옮긴 뒤 다시 찍어 주세요.', true); return; }
+  openSpot(S, day, p.id); save(); renderSpots(); showFound(p, day);
+  spotMsg(`${p.name} 스팟을 열었어요!`);
+  if (navigator.vibrate) navigator.vibrate(200);
+}
+function showFound(p, day) {
+  const enc = encounter(p, day), { mob, missions } = enc, box = $('spotFound'), won = beatenToday(S, day).includes(p.id);
+  const title = `${p.boss ? '이번 주 보스 ' : ''}${mob.name}`;
+  box.hidden = false;
+  if (won) { box.innerHTML = `<div class="mob down" aria-hidden="true">${mob.icon}</div><div class="ln">${title}을 물리쳤어요!</div><div>오늘은 다 했어요. 내일 또 만나요.</div>`; return; }
+  box.innerHTML = `<p class="stopnote">🛑 먼저 멈춰 서요. 주위를 살피고 안전한 곳에서 해요.</p>
+    <div class="mob" aria-hidden="true">${mob.icon}</div><div class="ln">${title}이 나타났어요!</div><div>${mob.habit}이 몬스터가 됐어요. ${missions.length > 1 ? '하나를 골라' : '미션을'} 하면 물리칠 수 있어요.</div>
+    ${missions.map((m, i) => { const easy = isEasy(S, enc, m); return `<div class="mission"><div><b>🎯 ${easy ? m.easy : m.text}</b>${easy ? `<span class="hint">${STAT_NAMES[enc.stat]} 능력치가 높아서 짧아졌어요</span>` : ''}${m.walk ? '<span class="hint" id="walkTxt">화면을 켠 채로 걸어요. 다 걸으면 알려 줄게요.</span>' : ''}</div><button class="btn small" type="button" data-m="${i}"></button></div>`; }).join('')}`;
+  box.querySelectorAll('[data-m]').forEach(b => {
+    const m = missions[b.dataset.m], win = walked => finish(p, day, m, walked);
+    if (m.walk) { b.textContent = '걷기 시작'; b.onclick = () => (walk ? stopWalk() : startWalk(b, () => { b.textContent = '했어요!'; b.onclick = () => win(true); })); }
+    else if (m.meal && !schoolMealDone(S, day)) { b.textContent = '급식 인증하기'; b.onclick = openSchoolMeal; }
+    else { b.textContent = '했어요!'; b.onclick = () => win(false); }
+  });
+}
+function openSchoolMeal() { openMeal(); sel.place = '급식'; sel.groups = new Set(SCHOOL_LUNCH); syncChips(); renderMealCalc(); }
+function finish(p, day, mission, walked) {
+  if (day !== today()) { spotMsg('날짜가 바뀌었어요. QR을 다시 찍어 주세요.', true); $('spotFound').hidden = true; renderSpots(); return; }
+  const r = beatSpot(S, day, p.id, mission, walked);
+  if (!r.ok) return;
+  stopWalk(); save(); render(); renderSpots(); showFound(p, day);
+  const got = [`코인 +${r.coin}`, r.xp ? `경험치 +${r.xp}` : '', r.isNew ? '몹 도감에 새로 들어왔어요' : ''].filter(Boolean).join(' · ');
+  spotMsg(S.pet.sleeping ? `${got}. 튼튼몬은 아직 자고 있어요. 운동이나 끼니를 인증하면 깨어나요.` : got);
+  if (r.grew) { grewSay(); toast($('lcdMsg').textContent); } else say(`${encounter(p, day).mob.name}을 물리쳤어요! ${got}`, true);
+}
+
+let walk = null; // 운동장 걷기 중 {id, m, last, btn, lock}. 위치는 여기(메모리)에만 있고 끝나면 버림
+function startWalk(btn, onDone) {
+  const area = readSchoolCode(loadSchool()), txt = t => { if ($('walkTxt')) $('walkTxt').textContent = t; };
+  if (!navigator.geolocation || !area) { txt('위치를 쓸 수 없어요. 다른 미션으로 물리쳐요.'); return; }
+  const goal = lapGoal(area.field), me = walk = { m: 0, last: null, btn, lock: null, id: null };
+  btn.textContent = '그만'; txt(`위치를 찾고 있어요… (목표 ${goal}m)`);
+  if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { if (walk === me) me.lock = l; else l.release(); }).catch(() => {});
+  me.id = navigator.geolocation.watchPosition(({ coords: c, timestamp }) => {
+    if (walk !== me) return;
+    const pos = { lat: c.latitude, lng: c.longitude, accuracy: c.accuracy, t: timestamp };
+    Object.assign(me, addWalk(me, pos, area.field || area.school));
+    if (me.m >= goal) { stopWalk(); txt(`${goal}m를 다 걸었어요!`); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); onDone(); return; }
+    txt(me.last ? `${Math.floor(me.m)}m / ${goal}m · 화면을 켜 두세요` : `운동장 안에서 걸어요 (${Math.floor(me.m)}m / ${goal}m)`);
+  }, e => {
+    if (walk !== me) return;
+    if (e.code === 1) { stopWalk(); txt('위치를 쓸 수 없어요. 다른 미션으로 물리쳐요.'); } else txt('위치를 찾고 있어요. 하늘이 트인 곳으로 가요.');
+  }, { enableHighAccuracy: true, maximumAge: 0 });
+}
+function stopWalk() {
+  if (!walk) return;
+  const w = walk; walk = null;
+  navigator.geolocation.clearWatch(w.id); if (w.lock) w.lock.release();
+  w.btn.textContent = '걷기 시작'; if ($('walkTxt')) $('walkTxt').textContent = '멈췄어요. 다시 시작하면 처음부터 재요.';
 }
 
 /* ---------- 도감 ---------- */
@@ -350,6 +432,16 @@ function renderDex() {
   const e = all.find(x => x.key === dexPick);
   $('dexDetail').textContent = !e ? '칸을 누르면 설명이 나와요. 운동 갈래에 따라 어른 모습이 달라져요.'
     : have.has(e.key) ? `${e.name} · ${e.desc}` : `아직 못 만났어요 — ${LINES[e.line].n} 계통 ${STAGE_LABEL[e.st]}. 계속 키우면 만날 수 있어요!`;
+  renderMobDex();
+}
+let mobPick = null;
+function renderMobDex() {
+  const have = new Set(S.mobs || []), ids = Object.keys(MOBS);
+  $('mobDex').hidden = !(spotsOn() || have.size);
+  $('mobCount').textContent = `물리친 몹 ${ids.filter(id => have.has(id)).length} / ${ids.length}`;
+  $('mobGrid').innerHTML = ids.map(id => { const met = have.has(id); return `<button class="dexcell${met ? '' : ' unmet'}${mobPick === id ? ' on' : ''}" type="button" data-mob="${id}" aria-label="${met ? MOBS[id].name : '아직 못 만난 몹'}"><i aria-hidden="true">${met ? MOBS[id].icon : '❔'}</i><span>${met ? MOBS[id].name : '???'}</span></button>`; }).join('');
+  $('mobGrid').querySelectorAll('[data-mob]').forEach(b => b.onclick = () => { mobPick = b.dataset.mob; renderMobDex(); });
+  $('mobDetail').textContent = !mobPick ? '몹은 나쁜 습관이 변한 몬스터예요. 튼튼 스팟에서 만나요.' : have.has(mobPick) ? `${MOBS[mobPick].name} · ${MOBS[mobPick].habit}` : '아직 못 만났어요. 학교 곳곳의 스팟을 찾아가 봐요!';
 }
 
 /* ---------- 꾸미기 상점 (코인으로 사고, 보관함에서 쓰기·벗기) ---------- */
@@ -582,7 +674,7 @@ $('bPelog').onclick = () => {
 $('bPelogRead').onclick = () => applyCode($('pelogCode').value);
 $('pelogCode').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyCode($('pelogCode').value); } });
 $('pelogCode').addEventListener('input', () => { const el = $('pelogCode'), up = el.value.toUpperCase(); if (el.value !== up) el.value = up; });
-$('bQr').onclick = startScan;
+$('bQr').onclick = () => startScan(pelogScan());
 $('bQrStop').onclick = () => { stopScan(); pelogMsg('코드를 직접 입력해도 돼요.'); };
 $('bCreate').onclick = () => {
   const blank = blankGrades();
@@ -603,6 +695,9 @@ $('bRemeasure').onclick = () => openSetup('remeasure');
 $('questPhoto').onchange = onQuestPhoto;
 $('kDex').onclick = () => openPanel('dexPanel');
 $('kShop').onclick = () => openPanel('shopPanel');
+$('kSpot').onclick = () => openPanel('spotPanel');
+$('bSpotScan').onclick = () => startScan({ video: $('spotVideo'), start: $('bSpotScan'), stop: $('bSpotStop'), msg: spotMsg, onText: onSpotQr });
+$('bSpotStop').onclick = () => { stopScan(); spotMsg(''); };
 $('bPrivacy').onclick = () => openPanel('privacyPanel');
 $('annOk').onclick = () => { $('annModal').hidden = true; showAnniversary(); }; // 남은 기념일이 있으면 이어서
 $('bRestart').onclick = () => { if (confirm('지금 튼튼몬은 새 알로 돌아가요. 도감과 꾸미기 아이템, 코인은 그대로 남아요. 다시 시작할까요?')) { closePanels(); restart(true); } };
@@ -617,7 +712,7 @@ $('bNext').onclick = () => {
 };
 $('bReset').onclick = () => { $('demo').hidden = true; $('resetConfirm').hidden = false; };
 $('bResetNo').onclick = () => { $('resetConfirm').hidden = true; $('demo').hidden = false; };
-$('bResetYes').onclick = () => { $('resetConfirm').hidden = true; restart(false); }; // 체험용: 모두 지움
+$('bResetYes').onclick = () => { $('resetConfirm').hidden = true; saveSchool(null); restart(false); }; // 체험용: 모두 지움
 
 if (S) { const n = evaluate(S, today()); save(); if (n.length) toast(`없던 동안: ${n.join(', ')}`); }
 const hello = S && greeting(S, today(), new Date().getHours()); // 그날 첫 접속 인사 (오래 안 왔으면 반겨 주기)
@@ -625,5 +720,6 @@ if (S) save();
 $('setup').hidden = !!S;
 render();
 if (hello && !S.pet.sleeping) sayLine(hello);
+if (isDemo(location.search)) import('./teacher.js').then(m => m.initTeacher()); // 선생님 도구는 ?demo 주소에서만
 if (location.hash === '#privacy') openPanel('privacyPanel'); // 바로 가는 주소: papsgame.vercel.app/#privacy
 setInterval(() => { if (S && S.lastEval < today()) { evaluate(S, today()); save(); render(); } }, 60000);
