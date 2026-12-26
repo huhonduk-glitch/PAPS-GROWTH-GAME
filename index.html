@@ -38,6 +38,7 @@
   <div class="subkeys" id="subkeys" hidden>
     <button class="btn ghost" id="kDex">📖 도감</button>
     <button class="btn ghost" id="kShop">🎒 꾸미기</button>
+    <button class="btn ghost" id="kSpot" hidden>📍 스팟</button>
   </div>
 
   <!-- 오늘의 퀘스트 (코인만 · 경험치·체력과 따로) -->
@@ -135,6 +136,19 @@
     <div class="btns"><button class="btn ghost" data-close>닫기</button></div>
   </section>
 
+  <!-- 튼튼 스팟: 여는 시간을 채웠거나 ?demo 일 때만 버튼이 보임 -->
+  <section class="card" id="spotPanel" hidden>
+    <h2>📍 튼튼 스팟</h2>
+    <p class="hint" id="spotSchool"></p>
+    <video id="spotVideo" class="qrvideo" playsinline muted hidden></video>
+    <div class="btns"><button class="btn" id="bSpotScan" type="button">📷 QR 찍기</button><button class="btn ghost" id="bSpotStop" type="button" hidden>찍기 그만</button></div>
+    <p class="hint" id="spotMsg" aria-live="polite"></p>
+    <div class="linebox" id="spotFound" hidden></div>
+    <div class="spotlist" id="spotList"></div>
+    <p class="note">QR을 찍으면 학교 안인지 보려고 위치를 <b>한 번만</b> 확인하고 바로 버려요. 저장하거나 보내지 않아요. 위치를 허용하지 않아도 QR만으로 똑같이 할 수 있어요.</p>
+    <div class="btns"><button class="btn ghost" data-close>닫기</button></div>
+  </section>
+
   <!-- 꾸미기 상점 · 보관함 -->
   <section class="card" id="shopPanel" hidden>
     <div class="qhead"><h2>🎒 꾸미기</h2><span class="coins" id="shopCoins">🪙 0</span></div>
@@ -191,15 +205,17 @@
   <section class="card" id="teacher" hidden>
     <h2>🧑‍🏫 선생님 설정 도구</h2>
     <div class="sub2">학교 영역 등록</div>
-    <p class="hint">모서리마다 서서 [현재 위치 추가]를 눌러요. 경계를 따라 한 방향으로 차례대로 돌아요. 위치는 이 화면에만 있고, 창을 닫으면 지워져요.</p>
+    <p class="hint">모서리마다 서서 [현재 위치 추가]를 눌러요. 경계를 따라 한 방향으로 차례대로 돌아요. 위치는 이 화면에만 있고 창을 닫으면 지워지니, 끝나면 학교 코드를 복사해 두세요.</p>
     <div class="chips" id="areaKinds"></div>
     <div class="btns"><button class="btn" id="bAreaAdd" type="button">📍 현재 위치 추가</button><button class="btn ghost" id="bAreaUndo" type="button">마지막 점 지우기</button></div>
     <button class="btn ghost" id="bAreaMore" type="button" hidden>+ 제외할 곳 하나 더</button>
     <p class="hint" id="areaMsg" aria-live="polite"></p>
     <div class="areamap" id="areaMap"></div>
-    <label>등록 결과 (복사해서 클로드에게 주세요)<textarea id="areaText" rows="4" readonly></textarea></label>
+    <label>학교 코드 (휴대폰에서 복사해 PC에 붙여 넣으면 이어서 할 수 있어요)<textarea id="areaText" rows="3" spellcheck="false" autocomplete="off"></textarea></label>
     <p class="hint warn" id="areaShort"></p>
-    <div class="btns"><button class="btn" id="bAreaCopy" type="button">복사하기</button><button class="btn ghost" id="bAreaClear" type="button">모두 지우기</button></div>
+    <div class="btns"><button class="btn" id="bAreaCopy" type="button">복사하기</button><button class="btn ghost" id="bAreaLoad" type="button">붙여 넣은 코드 불러오기</button><button class="btn ghost" id="bAreaClear" type="button">모두 지우기</button></div>
+    <p class="note">학교 코드와 학교 QR에는 학교 위치가 들어 있어요. 인터넷에 올리지 말고 학생에게 직접 보여 주세요.</p>
+    <button class="btn" id="bSchoolQr" type="button">학교 QR 만들기</button>
     <div class="sub2">스팟 QR 포스터</div>
     <p class="hint">스팟마다 A4 한 장이에요. 건물 입구 쪽, 사람이 멈춰 서도 안전한 곳에 붙여요.</p>
     <div class="btns"><button class="btn" id="bPoster" type="button">스팟 QR 만들기</button><button class="btn ghost" id="bPosterPrint" type="button" hidden>🖨️ 인쇄하기</button></div>

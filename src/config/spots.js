@@ -49,9 +49,16 @@ export const OPEN_TIMES = {
   lunch: [],  // 점심시간
   after: [],  // 방과후
   dorm: [],   // 기숙사 저녁 자율 시간 (점호·취침 전까지)
+  holiday: [], // 주말·방학·공휴일 (HOLIDAY_SPOTS 만)
 };
 /** 주말·방학에도 여는 스팟 id */
 export const HOLIDAY_SPOTS = ['field'];
+/** 방학·공휴일 [시작, 끝] (주말은 저절로). ★ 선생님이 채울 곳 ★ 예: ['2027-01-01', '2027-02-28'] */
+export const HOLIDAYS = [];
 
 /** 학교 영역을 등록할 때 위치 오차가 이보다 크면(m) 그 점은 넣지 않는다 */
 export const AREA_MAX_ERROR_M = 25;
+/** 학교 경계 밖이라도 이만큼(m)까지는 위치 오차로 보고 안으로 침 */
+export const NEAR_MAX_M = 50;
+/** 위치 오차가 이보다 크면(m) 믿지 않고 QR만으로 엶 (건물 안, '정확한 위치' 꺼짐) */
+export const TRUST_ERROR_M = 100;

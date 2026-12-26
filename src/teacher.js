@@ -2,7 +2,7 @@
 // 위치는 선생님이 [현재 위치 추가]를 누를 때만 읽고, 이 탭(sessionStorage)에만 둔다. 아무 데도 보내지 않는다.
 import qrcode from 'qrcode-generator';
 import { SPOTS, AREA_MAX_ERROR_M } from './config/spots.js';
-import { AREA_KINDS, emptyAreas, addPoint, areasText, spotQrText } from './spots.js';
+import { AREA_KINDS, emptyAreas, addPoint, makeSchoolCode, readSchoolCode, spotQrText } from './spots.js';
 import { draw, W, H } from './draw.js';
 
 const KEY = 'tteuntteunmon.areas';
@@ -33,9 +33,10 @@ function render() {
   $('bAreaMore').hidden = kind !== 'exclude' || areas.exclude.at(-1).length < 3;
   $('bAreaUndo').disabled = !areas[kind].flat().length;
   $('areaMap').innerHTML = outline();
-  const { text, short } = areasText(areas);
-  $('areaText').value = text;
-  $('areaShort').textContent = short.length ? `${short.map(k => AREA_KINDS[k]).join(', ')}: 점이 3개보다 적은 곳은 아래 글에서 빠져요.` : '';
+  const { code, short } = makeSchoolCode(areas);
+  $('areaText').value = code;
+  $('bSchoolQr').disabled = $('bAreaCopy').disabled = !code;
+  $('areaShort').textContent = short.length ? `${short.map(k => AREA_KINDS[k]).join(', ')}: 점이 3개보다 적은 곳은 아래 코드에서 빠져요.` : '';
 }
 
 const GEO_FAIL = {
@@ -64,19 +65,30 @@ function undo() {
 }
 
 const LINES = ['wind', 'rock', 'flower', 'spark', 'light'];
-function makePosters() {
-  $('posters').innerHTML = SPOTS.map(s => {
-    const qr = qrcode(0, 'Q'); // Q: 포스터가 조금 상하거나 가려져도 읽힘
-    qr.addData(spotQrText(s.id)); qr.make();
-    return `<section class="poster"><p class="ptop">튼튼 스팟</p><h2>${s.icon} ${s.name}</h2><canvas width="${W}" height="${H}" aria-hidden="true"></canvas>
-      <div class="pqr">${qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true })}</div>
-      <p>튼튼몬 앱에서 QR을 찍어요</p><p class="psmall">멈춰 서서 찍어요 · 지나가는 사람을 살펴요</p></section>`;
-  }).join('');
+/** 포스터 한 장. level Q: 조금 상하거나 가려져도 읽힘 / M: 글자가 많은 학교 QR 을 덜 촘촘하게 */
+function poster(title, text, level, lines) {
+  const qr = qrcode(0, level); qr.addData(text); qr.make();
+  return `<section class="poster"><p class="ptop">튼튼 스팟</p><h2>${title}</h2><canvas width="${W}" height="${H}" aria-hidden="true"></canvas>
+    <div class="pqr">${qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true })}</div><p>${lines[0]}</p><p class="psmall">${lines[1]}</p></section>`;
+}
+function showPosters(html) {
+  $('posters').innerHTML = html;
   $('posters').querySelectorAll('canvas').forEach((c, i) => {
-    const line = LINES[i % LINES.length];
-    draw(c.getContext('2d'), { line, branch: null, xp: 120, hp: 100, height: 165 }, 1000, { cheer: true });
+    draw(c.getContext('2d'), { line: LINES[i % LINES.length], branch: null, xp: 120, hp: 100, height: 165 }, 1000, { cheer: true });
   });
   $('bPosterPrint').hidden = false;
+  $('posters').scrollIntoView({ behavior: 'smooth' });
+}
+const spotPosters = () => showPosters(SPOTS.map(s =>
+  poster(`${s.icon} ${s.name}`, spotQrText(s.id), 'Q', ['튼튼몬 앱에서 QR을 찍어요', '멈춰 서서 찍어요 · 지나가는 사람을 살펴요'])).join(''));
+const schoolPoster = () => showPosters(poster('🏫 학교 QR', makeSchoolCode(areas).code, 'M', ['처음 한 번만 찍어요', '사진으로 돌리거나 인터넷에 올리지 않아요']));
+
+function loadCode() {
+  const a = readSchoolCode($('areaText').value);
+  if (!a) { msg('학교 코드가 아니에요. TTS1: 로 시작하는 글을 통째로 붙여 넣어 주세요.', true); return; }
+  if (areas.school[0].length && !confirm('지금 등록한 점을 붙여 넣은 코드로 바꿀까요?')) return;
+  areas = { school: [a.school], field: [a.field || []], exclude: a.exclude.length ? a.exclude : [[]] };
+  msg('코드를 불러왔어요.'); render();
 }
 
 export function initTeacher() {
@@ -90,7 +102,9 @@ export function initTeacher() {
     try { await navigator.clipboard.writeText($('areaText').value); msg('복사했어요.'); }
     catch { $('areaText').select(); msg('자동으로 복사하지 못했어요. 골라진 글을 길게 눌러 복사해 주세요.', true); }
   };
-  $('bPoster').onclick = makePosters;
+  $('bAreaLoad').onclick = loadCode;
+  $('bSchoolQr').onclick = schoolPoster;
+  $('bPoster').onclick = spotPosters;
   $('bPosterPrint').onclick = () => window.print();
   render();
 }

@@ -3,7 +3,11 @@ import { readFileSync } from 'node:fs';
 import qrcode from 'qrcode-generator';
 import jsQR from 'jsqr';
 import { SPOTS, MOBS, WEEKLY_BOSSES, OPEN_TIMES, HOLIDAY_SPOTS } from '../src/config/spots.js';
-import { spotQrText, readSpotQr, emptyAreas, addPoint, areasText } from '../src/spots.js';
+import {
+  spotQrText, readSpotQr, emptyAreas, addPoint, makeSchoolCode, readSchoolCode, distanceTo, placeCheck,
+  spotTimes, isOpen, spotsReady, encounter, openSpot, openedToday,
+} from '../src/spots.js';
+import { newPet, newState, statsFromInputs, evaluate } from '../src/game.js';
 
 const missions = [...SPOTS.flatMap(s => s.missions || []), ...WEEKLY_BOSSES.map(b => b.mission)];
 
@@ -48,19 +52,112 @@ describe('스팟 QR', () => {
   });
 });
 
-describe('학교 영역 등록', () => {
-  it('점 3개부터 영역이 되고, 모자란 곳은 알려 줌', () => {
-    const a = emptyAreas();
-    [[1.123456, 2], [1, 3], [2, 3]].forEach(p => addPoint(a, 'school', ...p));
-    addPoint(a, 'field', 1, 1);
-    const { text, short } = areasText(a);
-    expect(JSON.parse(text)).toEqual({ school: [[1.12346, 2], [1, 3], [2, 3]], field: null, exclude: [] });
-    expect(short).toEqual(['field']);
+// 좌표는 모두 지어낸 바다 위 값 (실제 학교 아님)
+const box = (la, ln, h, w) => [[la, ln], [la, ln + w], [la + h, ln + w], [la + h, ln]];
+const fill = ({ school = [], field = [], exclude = [[]] }) => {
+  const a = emptyAreas();
+  school.forEach(p => addPoint(a, 'school', ...p)); field.forEach(p => addPoint(a, 'field', ...p));
+  exclude.forEach((e, i) => { if (i) a.exclude.push([]); e.forEach(p => addPoint(a, 'exclude', ...p)); });
+  return a;
+};
+const SCHOOL = box(10, 20, 0.002, 0.002); // 약 220m × 219m
+const PARK = box(10.0001, 20.0001, 0.0003, 0.0003);
+
+describe('학교 QR 글자', () => {
+  it('만들고 읽으면 그대로', () => {
+    const { code, short } = makeSchoolCode(fill({ school: SCHOOL, field: box(10.001, 20.0005, 0.0005, 0.001), exclude: [PARK, box(10.0015, 20.0015, 0.0002, 0.0002)] }));
+    const r = readSchoolCode(code);
+    const near = (x, y) => x.flat(3).forEach((v, i) => expect(v).toBeCloseTo(y.flat(3)[i], 6));
+    near(r.school, SCHOOL); near(r.field, box(10.001, 20.0005, 0.0005, 0.001)); near(r.exclude, [PARK, box(10.0015, 20.0015, 0.0002, 0.0002)]);
+    expect(short).toEqual([]); expect(code.length).toBeLessThan(200); // 폰으로 쉽게 읽히는 크기
   });
-  it('제외할 곳은 여러 개', () => {
-    const a = emptyAreas(), tri = [[0, 0], [0, 1], [1, 1]];
-    tri.forEach(p => addPoint(a, 'exclude', ...p)); a.exclude.push([]); tri.forEach(p => addPoint(a, 'exclude', ...p));
-    expect(JSON.parse(areasText(a).text).exclude).toEqual([tri, tri]);
+  it('남반구·서쪽(음수) 좌표도', () => {
+    expect(readSchoolCode(makeSchoolCode(fill({ school: box(-10, -20, 0.002, 0.002) })).code).school[0]).toEqual([-10, -20]);
+  });
+  it('점이 모자라면 빼고 알림', () => {
+    expect(makeSchoolCode(emptyAreas())).toEqual({ code: '', short: [] });
+    expect(makeSchoolCode(fill({ school: SCHOOL.slice(0, 2) }))).toEqual({ code: '', short: ['school'] });
+    const r = makeSchoolCode(fill({ school: SCHOOL, field: [[10, 20]] }));
+    expect(r.short).toEqual(['field']); expect(readSchoolCode(r.code).field).toBe(null);
+  });
+  it('이상한 글자는 거절', () => {
+    [null, '', 'TTM1:gym', 'TTS1:', 'TTS1:s1.2', 'TTS1:s1.2.3.4.5', 'TTS1:f1.2.3.4.5.6', 'TTS1:s1.2.3.4.5.-', 'TTS1:s1.2.3.4.5.6_z1.2.3.4.5.6',
+      'TTS1:szzzzzz.2.3.4.5.6', 'TTS2:s1.2.3.4.5.6', 'TTS1:s' + Array(402).fill(1).join('.')].forEach(t => expect(readSchoolCode(t), String(t)).toBe(null));
+  });
+});
+
+describe('학교 안 확인', () => {
+  const area = { school: SCHOOL, field: null, exclude: [PARK] };
+  const at = (lat, lng, accuracy = 10) => placeCheck(area, { lat, lng, accuracy });
+  it('거리: 안은 0, 밖은 m', () => {
+    expect(distanceTo(SCHOOL, [10.001, 20.001])).toBe(0);
+    expect(distanceTo(SCHOOL, [9.999, 20.001])).toBeCloseTo(111.3, 0);
+  });
+  it('ㄱ자 학교: 파인 곳은 밖', () => {
+    const L = [[0, 0], [0, 0.002], [0.001, 0.002], [0.001, 0.001], [0.002, 0.001], [0.002, 0]];
+    expect(distanceTo(L, [0.0005, 0.0015])).toBe(0);
+    expect(distanceTo(L, [0.0015, 0.0015])).toBeGreaterThan(50);
+  });
+  it('안 · 경계 가까이 · 밖', () => {
+    expect(at(10.001, 20.001)).toBe('in');
+    expect(at(9.9998, 20.001)).toBe('in');        // 22m 밖: 오차로 봐 줌
+    expect(at(9.9996, 20.001)).toBe('out');       // 45m 밖, 오차 10m
+    expect(at(9.9996, 20.001, 60)).toBe('in');    // 45m 밖, 건물 안이라 오차 60m
+    expect(at(9.99, 20.001, 90)).toBe('out');     // 1km 밖 (집)
+  });
+  it('주차장은 정확할 때만 막음', () => {
+    expect(at(10.0002, 20.0002)).toBe('exclude');
+    expect(at(10.0002, 20.0002, 60)).toBe('in');
+  });
+  it('위치 거부·너무 부정확 → QR만으로', () => {
+    expect(placeCheck(area, null)).toBe('unknown');
+    expect(at(9.9, 20, 3000)).toBe('unknown');
+    expect(at(9.9, 20, NaN)).toBe('unknown');
+  });
+});
+
+describe('여는 시간', () => {
+  const opt = { times: { break: [['10:50', '11:00'], ['09:50', '10:00']], lunch: [['12:50', '13:40']], after: [], dorm: [['19:00', '21:00']], holiday: [['09:00', '17:00']] }, holidays: [['2027-01-01', '2027-02-28'], ['2026-12-25']] };
+  const of = id => SPOTS.find(s => s.id === id), t = (h, m) => h * 60 + m;
+  it('쉬는 시간·점심만 열리고 수업 시간에는 닫힘', () => {
+    const wed = '2026-12-23';
+    expect(isOpen(of('gym'), wed, t(9, 50), opt)).toBe(true);
+    expect(isOpen(of('gym'), wed, t(10, 0), opt)).toBe(false);
+    expect(isOpen(of('gym'), wed, t(13, 39), opt)).toBe(true);
+    expect(isOpen(of('gym'), wed, t(19, 30), opt)).toBe(false);
+    expect(isOpen(of('dorm'), wed, t(19, 30), opt)).toBe(true);
+    expect(spotTimes(of('gym'), wed, opt).map(x => x[0])).toEqual(['09:50', '10:50', '12:50']);
+  });
+  it('주말·방학·공휴일은 운동장만', () => {
+    ['2026-12-26', '2026-12-27', '2027-01-06', '2026-12-25'].forEach(d => {
+      expect(isOpen(of('field'), d, t(10, 0), opt)).toBe(true);
+      expect(spotTimes(of('gym'), d, opt)).toEqual([]); expect(spotTimes(of('dorm'), d, opt)).toEqual([]);
+    });
+  });
+  it('빈칸이면 닫힘 · 학생 버튼도 숨김', () => {
+    const none = { break: [], lunch: [], after: [], dorm: [], holiday: [] };
+    expect(isOpen(of('field'), '2026-12-23', t(12, 0), { times: none, holidays: [] })).toBe(false);
+    expect(spotsReady(none)).toBe(false); expect(spotsReady(opt.times)).toBe(true);
+  });
+  it('채운 시각은 모양이 맞고 시작이 끝보다 앞', () => {
+    Object.values(OPEN_TIMES).flat().forEach(([a, b]) => { expect(a).toMatch(/^\d\d:\d\d$/); expect(b).toMatch(/^\d\d:\d\d$/); expect(a < b).toBe(true); });
+  });
+});
+
+describe('몹 만나기 · 열기', () => {
+  it('체육관 보스는 월요일마다 바뀌고 4주에 한 바퀴', () => {
+    const gym = SPOTS.find(s => s.id === 'gym'), name = d => encounter(gym, d).mob.name;
+    expect(name('2026-12-21')).toBe(name('2026-12-27'));
+    expect(new Set(['2026-12-21', '2026-12-28', '2027-01-04', '2027-01-11'].map(name)).size).toBe(4);
+    expect(name('2027-01-18')).toBe(name('2026-12-21'));
+    expect(name('2025-12-29')).toBeTruthy(); // 기준일 앞이어도 됨
+  });
+  it('하루 한 번, 스팟 이름만 남고 하루 정산 뒤에도 남음', () => {
+    const d = '2026-12-23', S = newState(newPet('튼튼이', statsFromInputs({ cardio: 3, strength: 3, flex: 3, power: 3, height: 160 }), d), d, 0);
+    expect(openSpot(S, d, 'gym')).toBe(true); expect(openSpot(S, d, 'gym')).toBe(false); expect(openSpot(S, d, 'main')).toBe(true);
+    expect(S.logs[d].spots).toEqual(['gym', 'main']);
+    evaluate(S, '2026-12-24');
+    expect(openedToday(S, d)).toEqual(['gym', 'main']); expect(openedToday(S, '2026-12-24')).toEqual([]);
   });
 });
 

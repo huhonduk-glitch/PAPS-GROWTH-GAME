@@ -23,3 +23,12 @@ export function saveKeep(keep, storage = globalThis.localStorage) {
 export function loadKeep(storage = globalThis.localStorage) {
   try { return JSON.parse(storage.getItem(KEEP_KEY)); } catch { return null; }
 }
+
+/** 학교 QR 글자 (학교 영역). 이 기기에만 두고, 새 알로 다시 시작해도 남김 */
+export const SCHOOL_KEY = 'tteuntteunmon.school';
+export function saveSchool(code, storage = globalThis.localStorage) {
+  try { if (code) storage.setItem(SCHOOL_KEY, code); else storage.removeItem(SCHOOL_KEY); return true; } catch { return false; }
+}
+export function loadSchool(storage = globalThis.localStorage) {
+  try { return storage.getItem(SCHOOL_KEY); } catch { return null; }
+}

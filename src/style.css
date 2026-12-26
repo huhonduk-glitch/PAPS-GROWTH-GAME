@@ -188,3 +188,11 @@ textarea{font:inherit;font-size:.82rem;color:var(--ink);background:var(--bg);bor
   .poster h2{font-size:52pt}.poster .psmall{font-size:16pt}
   .poster canvas{width:80mm}.pqr svg{width:120mm}
 }
+/* 튼튼 스팟 */
+#spotMsg.warn{color:var(--warn)}
+#spotPanel .btn{min-height:48px}
+#spotPanel .hint,#spotFound{word-break:keep-all}
+.spotlist{display:flex;flex-direction:column;gap:8px}
+.spot{display:flex;align-items:center;gap:10px;background:var(--bg);border-radius:12px;padding:8px 10px;min-height:52px}
+.spot b{font-weight:400;flex:none}.spot .hint{margin-left:auto;text-align:right}
+.spot.open{outline:2px solid var(--pop)}.spot.got .hint{color:var(--ok)}
