@@ -18,7 +18,7 @@ import { draw } from './draw.js';
 import { load, save as store, clear, saveKeep, loadKeep, saveSchool, loadSchool } from './storage.js';
 import { SPOTS, MOBS } from './config/spots.js';
 import {
-  readSchoolCode, placeCheck, spotTimes, isOpen, spotsReady, encounter, openedToday, openSpot, missionsFor, wildSpots, nextWild, readRuleQr, ruleOn,
+  readSchoolCode, placeCheck, spotTimes, isOpen, spotsReady, encounter, openedToday, openSpot, missionsFor, missionTime, wildSpots, nextWild, readRuleQr, ruleOn,
   spotOf, isEasy, beatenToday, beatSpot, schoolMealDone, lapGoal, addWalk,
 } from './spots.js';
 import { drawMap } from './map.js';
@@ -395,18 +395,20 @@ function showFound(p, day) {
   if (won) { box.innerHTML = `<div class="mob down" aria-hidden="true">${mob.icon}</div><div class="ln">${title}을 물리쳤어요!</div><div>오늘은 다 했어요. 내일 또 만나요.</div>`; return; }
   box.innerHTML = `<p class="stopnote">🛑 먼저 멈춰 서요. 주위를 살피고 안전한 곳에서 해요.</p>
     <div class="mob" aria-hidden="true">${mob.icon}</div><div class="ln">${title}이 나타났어요!</div><div>${mob.habit}이 몬스터가 됐어요. ${missions.length > 1 ? '하나를 골라' : '미션을'} 하면 물리칠 수 있어요.</div>
-    ${missions.map((m, i) => { const easy = isEasy(S, m); return `<div class="mission"><div><b>🎯 ${easy ? m.easy : m.text}</b>${easy ? `<span class="hint">${STAT_NAMES[m.stat]} 능력치가 높아서 짧아졌어요</span>` : ''}${m.walk ? '<span class="hint" id="walkTxt">화면을 켠 채로 걸어요. 다 걸으면 알려 줄게요.</span>' : ''}</div><button class="btn small" type="button" data-m="${i}"></button></div>`; }).join('')}`;
+    ${missions.map((m, i) => { const easy = isEasy(S, m), time = missionTime(easy ? m.easy : m.text); return `<div class="mission"><div><b>🎯 ${easy ? m.easy : m.text}</b>${easy ? `<span class="hint">${STAT_NAMES[m.stat]} 능력치가 높아서 짧아졌어요</span>` : ''}${m.walk ? '<span class="hint" id="walkTxt">화면을 켠 채로 걸어요. 다 걸으면 알려 줄게요.</span>' : ''}${time ? '<span class="hint holdtxt">시작을 누르면 앱이 시간을 재요.</span>' : ''}</div><button class="btn small" type="button" data-m="${i}"></button></div>`; }).join('')}`;
   box.querySelectorAll('[data-m]').forEach(b => {
-    const m = missions[b.dataset.m], win = walked => finish(p, day, m, walked);
-    if (m.walk) { b.textContent = '걷기 시작'; b.onclick = () => (walk ? stopWalk() : startWalk(b, () => { b.textContent = '했어요!'; b.onclick = () => win(true); })); }
+    const m = missions[b.dataset.m], time = missionTime(isEasy(S, m) ? m.easy : m.text), win = checked => finish(p, day, m, checked);
+    const ready = () => { b.textContent = '했어요!'; b.onclick = () => win(true); };
+    if (m.walk) { b.textContent = '걷기 시작'; b.onclick = () => (walk ? stopWalk() : startWalk(b, ready)); }
+    else if (time) { b.textContent = '시작'; b.onclick = () => (hold && hold.btn === b ? stopHold() : startHold(b, b.closest('.mission').querySelector('.holdtxt'), time, ready)); }
     else if (m.meal && !schoolMealDone(S, day)) { b.textContent = '급식 인증하기'; b.onclick = openSchoolMeal; }
     else { b.textContent = '했어요!'; b.onclick = () => win(false); }
   });
 }
 function openSchoolMeal() { openMeal(); sel.place = '급식'; sel.groups = new Set(SCHOOL_LUNCH); syncChips(); renderMealCalc(); }
-function finish(p, day, mission, walked) {
+function finish(p, day, mission, checked) {
   if (day !== today()) { spotMsg('날짜가 바뀌었어요. 지도에서 다시 찾아봐요.', true); $('spotFound').hidden = true; renderSpots(); return; }
-  const r = beatSpot(S, day, p.id, mission, walked);
+  const r = beatSpot(S, day, p.id, mission, checked);
   if (!r.ok) return;
   stopWalk(); save(); render(); renderSpots(); showFound(p, day);
   const got = [`코인 +${r.coin}`, r.xp ? `경험치 +${r.xp}` : '', r.isNew ? '몹 도감에 새로 들어왔어요' : ''].filter(Boolean).join(' · ');
@@ -416,6 +418,7 @@ function finish(p, day, mission, walked) {
 
 let walk = null; // 운동장 걷기 중 {id, m, last, btn, lock}. 위치는 여기(메모리)에만 있고 끝나면 버림
 function startWalk(btn, onDone) {
+  stopHold();
   const area = readSchoolCode(loadSchool()), txt = t => { if ($('walkTxt')) $('walkTxt').textContent = t; };
   if (!navigator.geolocation || !area) { txt('위치를 쓸 수 없어요. 다른 미션으로 물리쳐요.'); return; }
   const goal = lapGoal(area.field), me = walk = { m: 0, last: null, btn, lock: null, id: null };
@@ -433,10 +436,48 @@ function startWalk(btn, onDone) {
   }, { enableHighAccuracy: true, maximumAge: 0 });
 }
 function stopWalk() {
+  stopHold();
   if (!walk) return;
   const w = walk; walk = null;
   navigator.geolocation.clearWatch(w.id); if (w.lock) w.lock.release();
   w.btn.textContent = '걷기 시작'; if ($('walkTxt')) $('walkTxt').textContent = '멈췄어요. 다시 시작하면 처음부터 재요.';
+}
+
+/* 시간 미션 재기: 준비 3초 → 정한 시간 → (양쪽 · 여러 번이면 다시 준비 3초). 다 재야 [했어요!] 가 열림 */
+let hold = null; // {btn, txt, id, lock, audio}
+const HOLD_READY = 3;
+function startHold(btn, txt, { sec, sets, both }, onDone) {
+  stopWalk();
+  const t0 = Date.now(), one = HOLD_READY + sec, me = hold = { btn, txt, id: null, lock: null, audio: null };
+  try { me.audio = new AudioContext(); } catch { /* 소리 없이도 됨 */ }
+  const ring = (hz, ms) => { // 휴대폰을 안 보고도 알 수 있게 짧은 소리와 진동
+    if (navigator.vibrate) navigator.vibrate(ms);
+    if (!me.audio) return;
+    const o = me.audio.createOscillator(), g = me.audio.createGain(); g.gain.value = 0.12; o.frequency.value = hz;
+    o.connect(g).connect(me.audio.destination); o.start(); o.stop(me.audio.currentTime + ms / 1000);
+  };
+  if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { if (hold === me) me.lock = l; else l.release(); }).catch(() => {});
+  btn.textContent = '그만'; txt.classList.add('count');
+  let last = '';
+  const tick = () => {
+    const s = (Date.now() - t0) / 1000, k = Math.floor(s / one), at = s - k * one;
+    if (k >= sets) { ring(1046, 500); endHold(); txt.textContent = '✓ 다 했어요!'; onDone(); return; }
+    const go = at >= HOLD_READY, name = sets === 1 ? '' : both ? (k ? '반대쪽 ' : '한쪽 ') : `${k + 1}/${sets}번째 `;
+    if (go && last !== `${k}go`) ring(784, 150);
+    last = `${k}${go ? 'go' : ''}`;
+    txt.textContent = go ? `⏱ ${name}${Math.ceil(one - at)}초` : `${name}준비… ${Math.ceil(HOLD_READY - at)}`;
+  };
+  me.id = setInterval(tick, 200); tick();
+}
+function endHold() {
+  const h = hold; hold = null; clearInterval(h.id); if (h.lock) h.lock.release();
+  if (h.audio) setTimeout(() => h.audio.close(), 800); // 끝나는 소리가 잘리지 않게
+  h.txt.classList.remove('count');
+}
+function stopHold() {
+  if (!hold) return;
+  const { btn, txt } = hold; endHold();
+  btn.textContent = '시작'; txt.textContent = '멈췄어요. 다시 시작하면 처음부터 재요.';
 }
 
 /* ---------- 도감 ---------- */

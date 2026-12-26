@@ -232,3 +232,4 @@ a.btn{text-decoration:none;text-align:center}
 .badges{grid-template-columns:repeat(6,1fr)}
 .badges .dexcell{cursor:default}
 #srSum.warn{color:var(--warn)}
+.hint.count{font-size:1.25rem;color:var(--ink);font-variant-numeric:tabular-nums}

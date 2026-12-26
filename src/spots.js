@@ -119,6 +119,13 @@ export function missionsFor(S, spot, day) {
   }
   return [...missions.map(m => ({ ...m, stat })), ...body];
 }
+/** 미션 글에서 재야 할 시간을 읽음: {sec, sets, both(양쪽)} 또는 null(횟수 미션). 예 '양쪽 20초씩' → 20초 두 번, '10초 버티기 3번' → 10초 세 번 */
+export function missionTime(text) {
+  const m = /(\d+)(초|분)/.exec(text);
+  if (!m) return null;
+  const both = text.includes('양쪽'), n = /\d+(?:초|분)(?:씩| 버티기) (\d+)번/.exec(text);
+  return { sec: m[1] * (m[2] === '분' ? 60 : 1), sets: both ? 2 : n ? Number(n[1]) : 1, both };
+}
 /** 능력치가 높으면 짧은 미션. 보상은 같다 */
 export const isEasy = (S, m) => !!m.easy && (S.pet.stats[m.stat] || 0) >= SPOT_EASY_STAT;
 
@@ -179,15 +186,16 @@ export const ruleOn = (S, day) => (S && S.rule && S.rule.from <= day && day <= S
 export const schoolMealDone = (S, day) => ((S.logs[day] || {}).meals || []).some(m => m.place === '급식' && isBalanced(m));
 
 /**
- * 미션을 마쳤을 때. 결과 {ok, coin, xp, grew, isNew(몹 도감에 처음)} 또는 {ok:false, reason:'closed'|'done'|'meal'|'walk'}
- * 자고 있는 튼튼몬은 깨어나지 않고(운동·끼니 인증으로만) 코인만 받는다. walked: 걷기 미션을 다 걸었나
+ * 미션을 마쳤을 때. 결과 {ok, coin, xp, grew, isNew(몹 도감에 처음)} 또는 {ok:false, reason:'closed'|'done'|'meal'|'walk'|'time'}
+ * 자고 있는 튼튼몬은 깨어나지 않고(운동·끼니 인증으로만) 코인만 받는다. checked: 앱이 거리나 시간을 다 쟀나
  */
-export function beatSpot(S, day, id, mission, walked = false) {
+export function beatSpot(S, day, id, mission, checked = false) {
   const spot = spotOf(id);
   if (!spot || !openedToday(S, day).includes(id)) return { ok: false, reason: 'closed' };
   if (beatenToday(S, day).includes(id)) return { ok: false, reason: 'done' };
   if (mission.meal && !schoolMealDone(S, day)) return { ok: false, reason: 'meal' };
-  if (mission.walk && !walked) return { ok: false, reason: 'walk' };
+  if (mission.walk && !checked) return { ok: false, reason: 'walk' };
+  if (missionTime(mission.text) && !checked) return { ok: false, reason: 'time' };
   const L = dayLog(S, day), R = SPOT_REWARD[spot.reward || (spot.boss ? 'boss' : 'spot')], { mobId } = encounter(spot, day);
   const xp = S.pet.sleeping ? 0 : Math.min(R.xp, SPOT_DAILY_XP_MAX - (L.spotXp || 0));
   L.beaten = [...(L.beaten || []), id];
