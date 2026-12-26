@@ -21,6 +21,7 @@ import {
   readSpotQr, readSchoolCode, placeCheck, spotTimes, isOpen, spotsReady, encounter, openedToday, openSpot,
   spotOf, isEasy, beatenToday, beatSpot, schoolMealDone, lapGoal, addWalk,
 } from './spots.js';
+import { drawMap, mapBoxes, TILE, COLS, ROWS } from './map.js';
 import { startScan, stopScan } from './scan.js';
 import { readCode, codeError, measuredText } from './pelog.js';
 import { isDemo, showDemoButtons } from './demo.js';
@@ -292,14 +293,33 @@ function render() {
 const spotsOn = () => spotsReady() || isDemo(location.search);
 const spotMsg = (t, warn = false) => { $('spotMsg').textContent = t; $('spotMsg').classList.toggle('warn', warn); };
 const clockMin = () => new Date().getHours() * 60 + new Date().getMinutes();
+/** 스팟의 지금 상태: beaten 물리침 · fight 열었고 미션 남음 · open 여는 시간 · closed */
+function spotState(p, day) {
+  if (beatenToday(S, day).includes(p.id)) return { k: 'beaten', text: '✓ 물리쳤어요' };
+  if (openedToday(S, day).includes(p.id)) return { k: 'fight', text: '미션이 남았어요' };
+  if (isOpen(p, day, clockMin())) return { k: 'open', text: '지금 열려 있어요' };
+  const t = spotTimes(p, day);
+  return { k: 'closed', text: t.length ? t.map(x => x.join('~')).join(' · ') : '오늘은 쉬어요' };
+}
+const CLS = { beaten: ' got', fight: ' open', open: ' open', closed: '' };
+function pickSpot(id) {
+  const p = spotOf(id), day = today(), st = spotState(p, day);
+  stopWalk();
+  if (st.k === 'fight' || st.k === 'beaten') { spotMsg(''); showFound(p, day); }
+  else { $('spotFound').hidden = true; spotMsg(st.k === 'open' ? `${p.name} 스팟이 열려 있어요. 가서 포스터 QR을 찍어요. 뛰지 말고 걸어가요.` : `${p.name}: ${st.text}`); }
+  $('spotMsg').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
 function renderSpots() {
-  const day = today(), done = openedToday(S, day), won = beatenToday(S, day);
-  $('spotList').innerHTML = SPOTS.map(p => {
-    const times = spotTimes(p, day), open = isOpen(p, day, clockMin()), beat = won.includes(p.id), got = done.includes(p.id);
-    const state = beat ? '✓ 물리쳤어요' : open ? '지금 열려 있어요' : times.length ? times.map(t => t.join('~')).join(' · ') : '오늘은 쉬어요';
-    return `<div class="spot${beat ? ' got' : open || got ? ' open' : ''}"><span class="swatch" aria-hidden="true">${p.icon}</span><b>${p.name}</b>${got && !beat ? `<button class="btn small" type="button" data-fight="${p.id}">미션 하기</button>` : `<span class="hint">${state}</span>`}</div>`;
+  const day = today(), all = SPOTS.map(p => ({ p, st: spotState(p, day) }));
+  $('spotList').innerHTML = all.map(({ p, st }) => `<div class="spot${CLS[st.k]}"><span class="swatch" aria-hidden="true">${p.icon}</span><b>${p.name}</b>${st.k === 'fight' ? `<button class="btn small" type="button" data-fight="${p.id}">미션 하기</button>` : `<span class="hint">${st.text}</span>`}</div>`).join('');
+  const cv = $('mapCv'); cv.width = COLS * TILE; cv.height = ROWS * TILE;
+  drawMap(cv.getContext('2d'), new Set(all.filter(x => x.st.k !== 'closed').map(x => x.p.id)));
+  $('mapPins').innerHTML = mapBoxes().map(b => {
+    const { p, st } = all.find(x => x.p.id === b.id), mob = st.k === 'fight' || st.k === 'beaten' ? encounter(p, day).mob : null;
+    const at = `left:${b.x / COLS * 100}%;top:${b.y / ROWS * 100}%;width:${b.w / COLS * 100}%;height:${b.h / ROWS * 100}%`;
+    return `<button class="pin ${st.k}" type="button" style="${at}" data-fight="${p.id}" aria-label="${p.name}, ${st.text}"><i>${mob ? mob.icon : p.icon}</i><span>${st.k === 'beaten' ? '✓ ' : ''}${p.name}</span></button>`;
   }).join('');
-  $('spotList').querySelectorAll('[data-fight]').forEach(b => b.onclick = () => { stopWalk(); showFound(spotOf(b.dataset.fight), today()); });
+  $('spotPanel').querySelectorAll('[data-fight]').forEach(b => b.onclick = () => pickSpot(b.dataset.fight));
   $('spotSchool').textContent = (loadSchool() ? '학교 QR을 등록했어요. 스팟에 붙은 QR을 찍어요.' : '처음 한 번은 선생님이 보여 주는 학교 QR을 찍어요. 그다음부터는 스팟 QR만 찍으면 돼요.')
     + (isDemo(location.search) ? ' (체험 주소: 시간 검사는 건너뛰어요)' : '');
 }

@@ -150,7 +150,9 @@
     <div class="btns"><button class="btn" id="bSpotScan" type="button">📷 QR 찍기</button><button class="btn ghost" id="bSpotStop" type="button" hidden>찍기 그만</button></div>
     <p class="hint" id="spotMsg" aria-live="polite"></p>
     <div class="linebox" id="spotFound" hidden></div>
-    <div class="spotlist" id="spotList"></div>
+    <div class="spotmap" id="spotMap"><canvas id="mapCv" aria-hidden="true"></canvas><div id="mapPins"></div></div>
+    <p class="hint">색이 밝은 곳이 지금 열린 스팟이에요. 지도는 실제 학교와 똑같지 않아요.</p>
+    <details class="rule"><summary>스팟 목록 · 여는 시간</summary><div class="spotlist" id="spotList"></div></details>
     <p class="note">QR을 찍으면 학교 안인지 보려고 위치를 <b>한 번만</b> 확인하고 바로 버려요. 운동장 걷기를 고르면 걷는 동안만 거리를 재고 버려요. 저장하거나 보내지 않아요. 위치를 허용하지 않아도 QR과 다른 미션으로 똑같이 할 수 있어요.</p>
     <div class="btns"><button class="btn ghost" data-close>닫기</button></div>
   </section>

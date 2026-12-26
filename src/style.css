@@ -205,3 +205,15 @@ textarea{font:inherit;font-size:.82rem;color:var(--ink);background:var(--bg);bor
 .mission{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:12px;padding:10px}
 .mission>div{flex:1;display:flex;flex-direction:column;gap:2px}.mission b{font-weight:400}.mission .btn{flex:none}
 .dexcell i{font-style:normal;font-size:1.7rem;line-height:1.3}
+/* 픽셀 학교 지도 */
+.spotmap{position:relative;border-radius:12px;overflow:hidden;line-height:0}
+.spotmap canvas{width:100%;height:auto;image-rendering:pixelated}
+.pin{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0;border:0;background:none;cursor:pointer;line-height:1.1}
+.pin i{font-style:normal;font-size:1.5rem}
+.pin span{background:#fff;color:#1F2A33;font-family:var(--f-body);font-size:.78rem;padding:2px 5px;border-radius:6px;white-space:nowrap}
+.pin.closed i{opacity:.45}.pin.beaten i{transform:rotate(90deg);opacity:.6}.pin.beaten span{background:#1E8A5A;color:#fff}
+.pin.open span,.pin.fight span{background:#FFD447}
+.pin.fight i{animation:pinhop 1s steps(2) infinite}
+.pin:focus-visible{outline:3px solid #1F2A33;outline-offset:-3px;border-radius:8px}
+@keyframes pinhop{50%{transform:translateY(-4px)}}
+@media (prefers-reduced-motion:reduce){.pin.fight i{animation:none}}
