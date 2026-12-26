@@ -21,7 +21,8 @@ import {
   readSpotQr, readSchoolCode, placeCheck, spotTimes, isOpen, spotsReady, encounter, openedToday, openSpot,
   spotOf, isEasy, beatenToday, beatSpot, schoolMealDone, lapGoal, addWalk,
 } from './spots.js';
-import { drawMap, mapBoxes, TILE, COLS, ROWS } from './map.js';
+import { drawMap } from './map.js';
+import { MAP_W, MAP_H, MAP_TOP, PINS } from './config/map.js';
 import { startScan, stopScan } from './scan.js';
 import { readCode, codeError, measuredText } from './pelog.js';
 import { isDemo, showDemoButtons } from './demo.js';
@@ -312,11 +313,11 @@ function pickSpot(id) {
 function renderSpots() {
   const day = today(), all = SPOTS.map(p => ({ p, st: spotState(p, day) }));
   $('spotList').innerHTML = all.map(({ p, st }) => `<div class="spot${CLS[st.k]}"><span class="swatch" aria-hidden="true">${p.icon}</span><b>${p.name}</b>${st.k === 'fight' ? `<button class="btn small" type="button" data-fight="${p.id}">미션 하기</button>` : `<span class="hint">${st.text}</span>`}</div>`).join('');
-  const cv = $('mapCv'); cv.width = COLS * TILE; cv.height = ROWS * TILE;
+  const cv = $('mapCv'); cv.width = MAP_W; cv.height = MAP_H + MAP_TOP;
   drawMap(cv.getContext('2d'), new Set(all.filter(x => x.st.k !== 'closed').map(x => x.p.id)));
-  $('mapPins').innerHTML = mapBoxes().map(b => {
-    const { p, st } = all.find(x => x.p.id === b.id), mob = st.k === 'fight' || st.k === 'beaten' ? encounter(p, day).mob : null;
-    const at = `left:${b.x / COLS * 100}%;top:${b.y / ROWS * 100}%;width:${b.w / COLS * 100}%;height:${b.h / ROWS * 100}%`;
+  $('mapPins').innerHTML = all.map(({ p, st }) => {
+    const [x, y] = PINS[p.id], mob = st.k === 'fight' || st.k === 'beaten' ? encounter(p, day).mob : null;
+    const at = `left:${x / MAP_W * 100}%;top:${(y + MAP_TOP) / (MAP_H + MAP_TOP) * 100}%`;
     return `<button class="pin ${st.k}" type="button" style="${at}" data-fight="${p.id}" aria-label="${p.name}, ${st.text}"><i>${mob ? mob.icon : p.icon}</i><span>${st.k === 'beaten' ? '✓ ' : ''}${p.name}</span></button>`;
   }).join('');
   $('spotPanel').querySelectorAll('[data-fight]').forEach(b => b.onclick = () => pickSpot(b.dataset.fight));

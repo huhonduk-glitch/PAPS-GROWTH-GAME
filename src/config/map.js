@@ -1,28 +1,46 @@
-// 튼튼 스팟 픽셀 지도. 글자 한 칸 = 타일 하나. 글자를 옮기면 지도와 누르는 자리가 함께 바뀐다.
-// 지킬 것: 대략적인 배치만. 출입구·담장·CCTV·주차장·사각지대는 그리지 않는다 (저장소가 공개라 실제 배치와 똑같이 만들지 않기).
-// 지금 배치는 지어낸 것. 스팟은 네모 한 덩어리, 가로 5칸·세로 4칸 이상 (휴대폰에서 누르기 쉽게).
-export const MAP_ROWS = [
-  'T..................T',
-  '.aaaaa.mmmmmmm.bbbbb',
-  '.aaaaa.mmmmmmm.bbbbb',
-  '.aaaaa.mmmmmmm.bbbbb',
-  '.aaaaa.mmmmmmm.bbbbb',
-  '####################',
-  '.ccccc#ggggggg#ddddd',
-  '.ccccc#ggggggg#ddddd',
-  '.ccccc#ggggggg#ddddd',
-  '.ccccc#ggggggg#ddddd',
-  '####################',
-  '.T#oooooooooooooo#T.',
-  '...oooooooooooooo...',
-  '.T.oooooooooooooo.T.',
-  '...oooooooooooooo...',
-  '.T.oooooooooooooo.T.',
-  'T..................T',
-];
-/** 글자 → 스팟 id 와 지붕 색 (. 잔디 · # 길 · T 나무) */
-export const MAP_SPOTS = {
-  a: { id: 'annex_a', roof: [226, 132, 108] }, m: { id: 'main', roof: [214, 104, 92] }, b: { id: 'annex_b', roof: [226, 132, 108] },
-  c: { id: 'cafeteria', roof: [240, 178, 84] }, g: { id: 'gym', roof: [98, 142, 206] }, d: { id: 'dorm', roof: [146, 122, 196] },
-  o: { id: 'field', field: true },
+// 튼튼 스팟 픽셀 지도: 실제 학교 배치 (2026-12-27 선생님 결정 — 공개 지도에 있는 배치 그대로, 그림은 새로 그림).
+// 자리는 지도 점(px) 단위, 왼쪽 위가 0,0 · 북쪽이 위. 1점 = 약 0.7m.
+// 지킬 것: 출입구·담장·CCTV·사각지대는 그리지 않는다. 주차장은 그리기만 하고 스팟으로 쓰지 않는다.
+export const MAP_W = 212, MAP_H = 232;
+/** 맨 위에 더 그리는 귤밭 (북쪽 건물 이름표가 잘리지 않게). 이 줄들은 y 가 음수 */
+export const MAP_TOP = 14;
+
+/** 스팟 이름표 자리 [x, y] (가운데). 건물이 바뀌면 여기와 아래 BUILDINGS 의 spot 을 함께 고친다 */
+export const PINS = {
+  annex_a: [98, 12], main: [108, 58], annex_b: [190, 46],
+  field: [107, 119], dorm: [174, 133], gym: [28, 156], cafeteria: [79, 192],
 };
+
+const GREEN = [70, 168, 122], BEIGE = [226, 214, 186], BROWN = [140, 122, 118], SLATE = [126, 144, 156];
+const YEL = [247, 214, 122], PUR = [128, 92, 146], WHT = [236, 238, 246], LIM = [150, 208, 140], BRICK = [172, 92, 72];
+/**
+ * 건물. box: [x, y, 너비, 깊이] = 위에서 본 지붕. front: 남쪽 앞면 색들(왼쪽부터)과 높이.
+ * poly: 네모가 아닌 지붕. edge: 옥상 테두리 색. spot: 속한 스팟 (없으면 그냥 배경)
+ */
+export const BUILDINGS = [
+  { spot: 'annex_a', box: [74, 14, 48, 13], roof: GREEN, edge: BEIGE, front: [BEIGE], h: 5, extra: [[[96, 88, 84], 76, 16, 7, 9], [[96, 88, 84], 97, 16, 6, 9]] },
+  { box: [142, 16, 16, 10], roof: [240, 238, 228], front: [BEIGE], h: 3 },
+  { box: [160, 19, 11, 5], roof: [92, 160, 206], front: [WHT], h: 2 },
+  { spot: 'main', box: [50, 22, 21, 14], roof: GREEN, edge: BEIGE, extra: [[BEIGE, 53, 24, 7, 6]] },
+  { spot: 'main', box: [131, 25, 16, 12], roof: BROWN },
+  { spot: 'main', box: [163, 30, 11, 25], roof: GREEN, edge: BEIGE },
+  { spot: 'main', box: [69, 36, 94, 19], roof: BROWN, front: [YEL, YEL, WHT, PUR, WHT, PUR, WHT, WHT, YEL, WHT, YEL, LIM], h: 12, floors: 3 },
+  { spot: 'main', box: [147, 55, 27, 7], roof: GREEN, edge: BEIGE, front: [LIM, YEL], h: 6 },
+  { spot: 'main', box: [50, 36, 19, 34], roof: SLATE, front: [WHT, YEL], h: 7, floors: 2 },
+  { spot: 'annex_b', box: [177, 14, 34, 14], roof: GREEN, edge: BEIGE, front: [BRICK], h: 5 },
+  { spot: 'annex_b', box: [177, 34, 29, 30], roof: BEIGE, edge: BRICK, front: [BRICK], h: 9, floors: 2, extra: [[[206, 192, 164], 186, 37, 13, 23]] },
+  { spot: 'gym', poly: [[8, 129], [46, 124], [50, 183], [15, 189], [8, 179], [4, 166], [3, 152], [6, 139]], roof: [158, 140, 134], extra: [[BROWN, 28, 127, 19, 56], [GREEN, 16, 183, 34, 6]] },
+  { spot: 'cafeteria', box: [64, 166, 30, 48], roof: [232, 222, 196], edge: [206, 192, 160], front: [WHT], h: 6, extra: [[[176, 178, 176], 68, 204, 5, 4], [[176, 178, 176], 76, 205, 4, 4], [[176, 178, 176], 83, 203, 6, 5]] },
+  { spot: 'dorm', box: [162, 114, 22, 36], roof: GREEN, edge: BEIGE, front: [YEL, WHT], h: 7, floors: 2, extra: [[BEIGE, 175, 128, 8, 13], [[88, 184, 138], 177, 130, 5, 9]] },
+];
+/** 나무 [x, y, 반지름] */
+export const TREES = [
+  // 본관 앞 화단
+  [74, 74, 3], [82, 76, 3], [90, 74, 4], [100, 75, 3], [113, 74, 4], [122, 74, 5], [132, 75, 3], [140, 74, 3],
+  // 운동장 둘레
+  [57, 97, 6], [55, 109, 6], [58, 121, 5], [56, 133, 6], [58, 146, 6], [54, 153, 4], [156, 88, 4], [153, 98, 4], [155, 110, 5], [153, 122, 4], [156, 134, 4], [153, 146, 5], [142, 152, 4], [132, 153, 3],
+  // 기숙사 · 정원 · 남쪽 숲
+  [189, 118, 3], [188, 130, 4], [187, 143, 4], [109, 157, 4], [117, 155, 4], [128, 183, 5], [138, 186, 6], [122, 191, 5], [133, 197, 6], [112, 188, 4], [146, 194, 5],
+];
+/** 본관 앞 야자나무 */
+export const PALMS = [[95, 70], [118, 70], [158, 204], [160, 192]];
