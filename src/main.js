@@ -16,8 +16,11 @@ import { INDOOR_KINDS } from './config/dialogues.js';
 import { STAGE_LABEL } from './config/dex.js';
 import { draw } from './draw.js';
 import { load, save as store, clear, saveKeep, loadKeep, saveSchool, loadSchool } from './storage.js';
-import { SPOTS } from './config/spots.js';
-import { readSpotQr, readSchoolCode, placeCheck, spotTimes, isOpen, spotsReady, encounter, openedToday, openSpot } from './spots.js';
+import { SPOTS, MOBS } from './config/spots.js';
+import {
+  readSpotQr, readSchoolCode, placeCheck, spotTimes, isOpen, spotsReady, encounter, openedToday, openSpot,
+  spotOf, isEasy, beatenToday, beatSpot, schoolMealDone, lapGoal, addWalk,
+} from './spots.js';
 import { startScan, stopScan } from './scan.js';
 import { readCode, codeError, measuredText } from './pelog.js';
 import { isDemo, showDemoButtons } from './demo.js';
@@ -188,6 +191,8 @@ function onCertMeal() {
   else if (r.tier !== 'plain') sayLine('balanced_meal', ` 경험치 +${r.gain}`);
   else say(`${sel.slot} 인증했어요! 다음엔 한 가지 더 곁들여 봐요. +${r.gain}`);
   photos.meal = null; $('mealPrev').hidden = true; $('mealPhoto').value = '';
+  const caf = SPOTS.find(p => (p.missions || []).some(m => m.meal)), day = today(); // 급식실 미션 중이었으면 이어서
+  if (caf && openedToday(S, day).includes(caf.id) && !beatenToday(S, day).includes(caf.id) && schoolMealDone(S, day)) { openPanel('spotPanel'); showFound(caf, day); }
 }
 function slotByTime() {
   const h = new Date().getHours();
@@ -239,7 +244,7 @@ function syncChips() { chipSets.forEach(box => [...box.children].forEach(b => b.
 /* ---------- 화면 ---------- */
 const PANELS = { infoPanel: () => renderInfo(), dexPanel: () => renderDex(), shopPanel: () => renderShop(), spotPanel: () => { spotMsg(''); $('spotFound').hidden = true; renderSpots(); }, privacyPanel: () => { $('privacyBody').innerHTML = mdToHtml(privacyMd); } };
 function openPanel(id) { closePanels(); $(id).hidden = false; $(id).scrollIntoView({ behavior: 'smooth', block: 'start' }); if (PANELS[id]) PANELS[id](); }
-function closePanels() { stopScan(); ['exPanel', 'mealPanel', 'infoPanel', 'dexPanel', 'shopPanel', 'spotPanel', 'privacyPanel'].forEach(i => $(i).hidden = true); if (S) $('setup').hidden = true; }
+function closePanels() { stopScan(); stopWalk(); ['exPanel', 'mealPanel', 'infoPanel', 'dexPanel', 'shopPanel', 'spotPanel', 'privacyPanel'].forEach(i => $(i).hidden = true); if (S) $('setup').hidden = true; }
 let toastT;
 function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2800); }
 let cheerUntil = 0;
@@ -266,7 +271,7 @@ function moodLine() {
 }
 function render() {
   const has = !!S;
-  $('keys').hidden = !has; $('questCard').hidden = !has; $('subkeys').hidden = !has; $('kSpot').hidden = !(spotsReady() || isDemo(location.search));
+  $('keys').hidden = !has; $('questCard').hidden = !has; $('subkeys').hidden = !has; $('kSpot').hidden = $('spotRule').hidden = !spotsOn();
   $('demo').hidden = !showDemoButtons(has, location.search) || !$('resetConfirm').hidden; // 체험용은 ?demo 주소에서만
   if (!has) {
     $('setup').hidden = false; setupMode = 'new'; openSetupLabels();
@@ -283,17 +288,20 @@ function render() {
 }
 
 /* ---------- 튼튼 스팟 ---------- */
+/** 여는 시간을 채웠거나 체험 주소일 때만 학생 화면에 보임 */
+const spotsOn = () => spotsReady() || isDemo(location.search);
 const spotMsg = (t, warn = false) => { $('spotMsg').textContent = t; $('spotMsg').classList.toggle('warn', warn); };
 const clockMin = () => new Date().getHours() * 60 + new Date().getMinutes();
 function renderSpots() {
-  const done = openedToday(S, today()), demo = isDemo(location.search);
+  const day = today(), done = openedToday(S, day), won = beatenToday(S, day);
   $('spotList').innerHTML = SPOTS.map(p => {
-    const times = spotTimes(p, today()), open = isOpen(p, today(), clockMin()), got = done.includes(p.id);
-    const state = got ? '✓ 오늘 열었어요' : open ? '지금 열려 있어요' : times.length ? times.map(t => t.join('~')).join(' · ') : '오늘은 쉬어요';
-    return `<div class="spot${got ? ' got' : open ? ' open' : ''}"><span class="swatch" aria-hidden="true">${p.icon}</span><b>${p.name}</b><span class="hint">${state}</span></div>`;
+    const times = spotTimes(p, day), open = isOpen(p, day, clockMin()), beat = won.includes(p.id), got = done.includes(p.id);
+    const state = beat ? '✓ 물리쳤어요' : open ? '지금 열려 있어요' : times.length ? times.map(t => t.join('~')).join(' · ') : '오늘은 쉬어요';
+    return `<div class="spot${beat ? ' got' : open || got ? ' open' : ''}"><span class="swatch" aria-hidden="true">${p.icon}</span><b>${p.name}</b>${got && !beat ? `<button class="btn small" type="button" data-fight="${p.id}">미션 하기</button>` : `<span class="hint">${state}</span>`}</div>`;
   }).join('');
+  $('spotList').querySelectorAll('[data-fight]').forEach(b => b.onclick = () => { stopWalk(); showFound(spotOf(b.dataset.fight), today()); });
   $('spotSchool').textContent = (loadSchool() ? '학교 QR을 등록했어요. 스팟에 붙은 QR을 찍어요.' : '처음 한 번은 선생님이 보여 주는 학교 QR을 찍어요. 그다음부터는 스팟 QR만 찍으면 돼요.')
-    + (demo ? ' (체험 주소: 시간 검사는 건너뛰어요)' : '');
+    + (isDemo(location.search) ? ' (체험 주소: 시간 검사는 건너뛰어요)' : '');
 }
 /** 위치를 한 번만 읽음. 거부했거나 못 읽으면 null (QR만으로 열기) */
 const whereAmI = () => new Promise(done => {
@@ -334,9 +342,54 @@ async function onSpotQr(text) {
   if (navigator.vibrate) navigator.vibrate(200);
 }
 function showFound(p, day) {
-  const { mob, missions } = encounter(p, day);
-  $('spotFound').hidden = false;
-  $('spotFound').innerHTML = `<div class="ln">${p.icon} ${p.boss ? '이번 주 보스 ' : ''}${mob.name}이 나타났어요!</div><div>${mob.habit}이 몬스터가 됐어요.</div><div>${missions.map(m => `🎯 ${m}`).join('<br>')}</div><div class="hint">멈춰 서서 해요. 물리치기는 곧 열려요.</div>`;
+  const enc = encounter(p, day), { mob, missions } = enc, box = $('spotFound'), won = beatenToday(S, day).includes(p.id);
+  const title = `${p.boss ? '이번 주 보스 ' : ''}${mob.name}`;
+  box.hidden = false;
+  if (won) { box.innerHTML = `<div class="mob down" aria-hidden="true">${mob.icon}</div><div class="ln">${title}을 물리쳤어요!</div><div>오늘은 다 했어요. 내일 또 만나요.</div>`; return; }
+  box.innerHTML = `<p class="stopnote">🛑 먼저 멈춰 서요. 주위를 살피고 안전한 곳에서 해요.</p>
+    <div class="mob" aria-hidden="true">${mob.icon}</div><div class="ln">${title}이 나타났어요!</div><div>${mob.habit}이 몬스터가 됐어요. ${missions.length > 1 ? '하나를 골라' : '미션을'} 하면 물리칠 수 있어요.</div>
+    ${missions.map((m, i) => { const easy = isEasy(S, enc, m); return `<div class="mission"><div><b>🎯 ${easy ? m.easy : m.text}</b>${easy ? `<span class="hint">${STAT_NAMES[enc.stat]} 능력치가 높아서 짧아졌어요</span>` : ''}${m.walk ? '<span class="hint" id="walkTxt">화면을 켠 채로 걸어요. 다 걸으면 알려 줄게요.</span>' : ''}</div><button class="btn small" type="button" data-m="${i}"></button></div>`; }).join('')}`;
+  box.querySelectorAll('[data-m]').forEach(b => {
+    const m = missions[b.dataset.m], win = walked => finish(p, day, m, walked);
+    if (m.walk) { b.textContent = '걷기 시작'; b.onclick = () => (walk ? stopWalk() : startWalk(b, () => { b.textContent = '했어요!'; b.onclick = () => win(true); })); }
+    else if (m.meal && !schoolMealDone(S, day)) { b.textContent = '급식 인증하기'; b.onclick = openSchoolMeal; }
+    else { b.textContent = '했어요!'; b.onclick = () => win(false); }
+  });
+}
+function openSchoolMeal() { openMeal(); sel.place = '급식'; sel.groups = new Set(SCHOOL_LUNCH); syncChips(); renderMealCalc(); }
+function finish(p, day, mission, walked) {
+  if (day !== today()) { spotMsg('날짜가 바뀌었어요. QR을 다시 찍어 주세요.', true); $('spotFound').hidden = true; renderSpots(); return; }
+  const r = beatSpot(S, day, p.id, mission, walked);
+  if (!r.ok) return;
+  stopWalk(); save(); render(); renderSpots(); showFound(p, day);
+  const got = [`코인 +${r.coin}`, r.xp ? `경험치 +${r.xp}` : '', r.isNew ? '몹 도감에 새로 들어왔어요' : ''].filter(Boolean).join(' · ');
+  spotMsg(S.pet.sleeping ? `${got}. 튼튼몬은 아직 자고 있어요. 운동이나 끼니를 인증하면 깨어나요.` : got);
+  if (r.grew) { grewSay(); toast($('lcdMsg').textContent); } else say(`${encounter(p, day).mob.name}을 물리쳤어요! ${got}`, true);
+}
+
+let walk = null; // 운동장 걷기 중 {id, m, last, btn, lock}. 위치는 여기(메모리)에만 있고 끝나면 버림
+function startWalk(btn, onDone) {
+  const area = readSchoolCode(loadSchool()), txt = t => { if ($('walkTxt')) $('walkTxt').textContent = t; };
+  if (!navigator.geolocation || !area) { txt('위치를 쓸 수 없어요. 다른 미션으로 물리쳐요.'); return; }
+  const goal = lapGoal(area.field), me = walk = { m: 0, last: null, btn, lock: null, id: null };
+  btn.textContent = '그만'; txt(`위치를 찾고 있어요… (목표 ${goal}m)`);
+  if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { if (walk === me) me.lock = l; else l.release(); }).catch(() => {});
+  me.id = navigator.geolocation.watchPosition(({ coords: c, timestamp }) => {
+    if (walk !== me) return;
+    const pos = { lat: c.latitude, lng: c.longitude, accuracy: c.accuracy, t: timestamp };
+    Object.assign(me, addWalk(me, pos, area.field || area.school));
+    if (me.m >= goal) { stopWalk(); txt(`${goal}m를 다 걸었어요!`); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); onDone(); return; }
+    txt(me.last ? `${Math.floor(me.m)}m / ${goal}m · 화면을 켜 두세요` : `운동장 안에서 걸어요 (${Math.floor(me.m)}m / ${goal}m)`);
+  }, e => {
+    if (walk !== me) return;
+    if (e.code === 1) { stopWalk(); txt('위치를 쓸 수 없어요. 다른 미션으로 물리쳐요.'); } else txt('위치를 찾고 있어요. 하늘이 트인 곳으로 가요.');
+  }, { enableHighAccuracy: true, maximumAge: 0 });
+}
+function stopWalk() {
+  if (!walk) return;
+  const w = walk; walk = null;
+  navigator.geolocation.clearWatch(w.id); if (w.lock) w.lock.release();
+  w.btn.textContent = '걷기 시작'; if ($('walkTxt')) $('walkTxt').textContent = '멈췄어요. 다시 시작하면 처음부터 재요.';
 }
 
 /* ---------- 도감 ---------- */
@@ -359,6 +412,16 @@ function renderDex() {
   const e = all.find(x => x.key === dexPick);
   $('dexDetail').textContent = !e ? '칸을 누르면 설명이 나와요. 운동 갈래에 따라 어른 모습이 달라져요.'
     : have.has(e.key) ? `${e.name} · ${e.desc}` : `아직 못 만났어요 — ${LINES[e.line].n} 계통 ${STAGE_LABEL[e.st]}. 계속 키우면 만날 수 있어요!`;
+  renderMobDex();
+}
+let mobPick = null;
+function renderMobDex() {
+  const have = new Set(S.mobs || []), ids = Object.keys(MOBS);
+  $('mobDex').hidden = !(spotsOn() || have.size);
+  $('mobCount').textContent = `물리친 몹 ${ids.filter(id => have.has(id)).length} / ${ids.length}`;
+  $('mobGrid').innerHTML = ids.map(id => { const met = have.has(id); return `<button class="dexcell${met ? '' : ' unmet'}${mobPick === id ? ' on' : ''}" type="button" data-mob="${id}" aria-label="${met ? MOBS[id].name : '아직 못 만난 몹'}"><i aria-hidden="true">${met ? MOBS[id].icon : '❔'}</i><span>${met ? MOBS[id].name : '???'}</span></button>`; }).join('');
+  $('mobGrid').querySelectorAll('[data-mob]').forEach(b => b.onclick = () => { mobPick = b.dataset.mob; renderMobDex(); });
+  $('mobDetail').textContent = !mobPick ? '몹은 나쁜 습관이 변한 몬스터예요. 튼튼 스팟에서 만나요.' : have.has(mobPick) ? `${MOBS[mobPick].name} · ${MOBS[mobPick].habit}` : '아직 못 만났어요. 학교 곳곳의 스팟을 찾아가 봐요!';
 }
 
 /* ---------- 꾸미기 상점 (코인으로 사고, 보관함에서 쓰기·벗기) ---------- */

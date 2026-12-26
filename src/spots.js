@@ -1,6 +1,9 @@
 // 튼튼 스팟 계산: QR 글자, 학교 영역, 열리는 시간, 학교 안 확인. 화면·카메라·위치 읽기 코드 없음.
-import { SPOTS, MOBS, WEEKLY_BOSSES, OPEN_TIMES, HOLIDAY_SPOTS, HOLIDAYS, AREA_MAX_ERROR_M, NEAR_MAX_M, TRUST_ERROR_M } from './config/spots.js';
-import { dayLog, daysBetween, weekId } from './game.js';
+import {
+  SPOTS, MOBS, WEEKLY_BOSSES, OPEN_TIMES, HOLIDAY_SPOTS, HOLIDAYS, AREA_MAX_ERROR_M, NEAR_MAX_M, TRUST_ERROR_M,
+  SPOT_REWARD, SPOT_DAILY_XP_MAX, SPOT_EASY_STAT, MAX_WALK_SPEED_KMH, WALK_LAP_SHARE, WALK_GOAL_M, WALK_DEFAULT_M,
+} from './config/spots.js';
+import { addXp, clamp, dayLog, daysBetween, isBalanced, weekId } from './game.js';
 
 /* ---------- 스팟 QR ---------- */
 const QR_VERSION = 1;
@@ -67,9 +70,12 @@ export function readSchoolCode(text) {
 }
 
 /* ---------- 학교 안 확인 ---------- */
+const M_PER_DEG = 111320;
+/** 두 점 사이 거리(m). 학교 크기에서는 평면으로 봐도 됨 */
+const metersBetween = ([a, b], [c, d]) => Math.hypot((c - a) * M_PER_DEG, (d - b) * M_PER_DEG * Math.cos(a * Math.PI / 180));
 /** 점에서 다각형까지 거리(m). 안이면 0 */
 export function distanceTo(poly, [lat, lng]) {
-  const ky = 111320, kx = ky * Math.cos(lat * Math.PI / 180); // 학교 크기에서는 평면으로 봐도 됨
+  const ky = M_PER_DEG, kx = ky * Math.cos(lat * Math.PI / 180);
   const P = poly.map(([a, b]) => [(b - lng) * kx, (a - lat) * ky]);
   let inside = false, best = Infinity;
   for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
@@ -104,18 +110,66 @@ export const isOpen = (spot, day, min, opt) => spotTimes(spot, day, opt).some(([
 /** 시각을 하나라도 채웠나 — 안 채웠으면 학생 화면에 스팟 버튼을 보이지 않는다 */
 export const spotsReady = (times = OPEN_TIMES) => Object.values(times).some(t => t.length > 0);
 
-/* ---------- 오늘 만나는 몹 · 열기 ---------- */
+/* ---------- 오늘 만나는 몹 · 물리치기 ---------- */
+export const spotOf = id => SPOTS.find(s => s.id === id) || null;
 const FIRST_MONDAY = '2026-01-05';
+/** 그날 그 스팟의 {mobId, mob, stat, missions}. 체육관은 주마다 다른 보스 */
 export function encounter(spot, day) {
-  if (!spot.boss) return { mob: MOBS[spot.mob], missions: spot.missions };
+  if (!spot.boss) return { mobId: spot.mob, mob: MOBS[spot.mob], stat: spot.stat, missions: spot.missions };
   const n = WEEKLY_BOSSES.length, week = Math.round(daysBetween(FIRST_MONDAY, weekId(day)) / 7);
   const b = WEEKLY_BOSSES[((week % n) + n) % n];
-  return { mob: MOBS[b.mob], missions: [b.mission] };
+  return { mobId: b.mob, mob: MOBS[b.mob], stat: b.stat, missions: [b.mission] };
 }
+/** 능력치가 높으면 짧은 미션. 보상은 같다 */
+export const isEasy = (S, enc, m) => !!m.easy && (S.pet.stats[enc.stat] || 0) >= SPOT_EASY_STAT;
+
 export const openedToday = (S, day) => ((S.logs[day] || {}).spots || []);
+export const beatenToday = (S, day) => ((S.logs[day] || {}).beaten || []);
 /** 오늘 이 스팟을 열었다는 사실만 남김 (시각·위치는 남기지 않음). 이미 열었으면 false */
 export function openSpot(S, day, id) {
   if (openedToday(S, day).includes(id)) return false;
   const L = dayLog(S, day); L.spots = [...(L.spots || []), id];
   return true;
+}
+/** 오늘 급식을 균형식으로 인증했나 */
+export const schoolMealDone = (S, day) => ((S.logs[day] || {}).meals || []).some(m => m.place === '급식' && isBalanced(m));
+
+/**
+ * 미션을 마쳤을 때. 결과 {ok, coin, xp, grew, isNew(몹 도감에 처음)} 또는 {ok:false, reason:'closed'|'done'|'meal'|'walk'}
+ * 자고 있는 튼튼몬은 깨어나지 않고(운동·끼니 인증으로만) 코인만 받는다. walked: 걷기 미션을 다 걸었나
+ */
+export function beatSpot(S, day, id, mission, walked = false) {
+  const spot = spotOf(id);
+  if (!spot || !openedToday(S, day).includes(id)) return { ok: false, reason: 'closed' };
+  if (beatenToday(S, day).includes(id)) return { ok: false, reason: 'done' };
+  if (mission.meal && !schoolMealDone(S, day)) return { ok: false, reason: 'meal' };
+  if (mission.walk && !walked) return { ok: false, reason: 'walk' };
+  const L = dayLog(S, day), R = SPOT_REWARD[spot.reward || (spot.boss ? 'boss' : 'spot')], { mobId } = encounter(spot, day);
+  const xp = S.pet.sleeping ? 0 : Math.min(R.xp, SPOT_DAILY_XP_MAX - (L.spotXp || 0));
+  L.beaten = [...(L.beaten || []), id];
+  L.spotXp = (L.spotXp || 0) + xp;
+  S.coins = (S.coins || 0) + R.coin;
+  const isNew = !(S.mobs || []).includes(mobId);
+  if (isNew) S.mobs = [...(S.mobs || []), mobId];
+  return { ok: true, coin: R.coin, xp, grew: xp > 0 && addXp(S, xp), isNew };
+}
+
+/* ---------- 운동장 걷기 (걷는 동안 메모리에만 있음) ---------- */
+/** 한 바퀴로 볼 거리(m) */
+export function lapGoal(field) {
+  if (!field) return WALK_DEFAULT_M;
+  const round = field.reduce((a, p, i) => a + metersBetween(p, field[(i + 1) % field.length]), 0);
+  return Math.round(clamp(round * WALK_LAP_SHARE, ...WALK_GOAL_M) / 10) * 10;
+}
+const WALK_STEP_M = 8; // 이만큼은 움직여야 셈 — 서 있어도 위치가 흔들리는 것을 거리로 세지 않게
+/** walk {m, last}, pos {lat, lng, accuracy, t(ms)} → 새 walk. 부정확한 위치·운동장 밖·너무 빠른 움직임은 세지 않는다 */
+export function addWalk(walk, pos, area) {
+  if (!(pos.accuracy <= AREA_MAX_ERROR_M)) return walk;
+  const at = [pos.lat, pos.lng], here = { at, t: pos.t };
+  if (distanceTo(area, at) > AREA_MAX_ERROR_M) return { m: walk.m, last: null };
+  if (!walk.last) return { m: walk.m, last: here };
+  const d = metersBetween(walk.last.at, at), sec = (pos.t - walk.last.t) / 1000;
+  if (d < WALK_STEP_M) return walk;
+  const slow = sec > 0 && d / sec * 3.6 <= MAX_WALK_SPEED_KMH;
+  return { m: walk.m + (slow ? d : 0), last: here };
 }

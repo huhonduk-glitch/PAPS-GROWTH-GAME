@@ -2,14 +2,16 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import qrcode from 'qrcode-generator';
 import jsQR from 'jsqr';
-import { SPOTS, MOBS, WEEKLY_BOSSES, OPEN_TIMES, HOLIDAY_SPOTS } from '../src/config/spots.js';
+import { SPOTS, MOBS, WEEKLY_BOSSES, OPEN_TIMES, HOLIDAY_SPOTS, SPOT_REWARD, SPOT_DAILY_XP_MAX } from '../src/config/spots.js';
 import {
   spotQrText, readSpotQr, emptyAreas, addPoint, makeSchoolCode, readSchoolCode, distanceTo, placeCheck,
   spotTimes, isOpen, spotsReady, encounter, openSpot, openedToday,
+  isEasy, beatSpot, beatenToday, lapGoal, addWalk,
 } from '../src/spots.js';
-import { newPet, newState, statsFromInputs, evaluate } from '../src/game.js';
+import { newPet, newState, statsFromInputs, evaluate, certMeal, keepOnRestart, applyKeep } from '../src/game.js';
 
-const missions = [...SPOTS.flatMap(s => s.missions || []), ...WEEKLY_BOSSES.map(b => b.mission)];
+const texts = ms => ms.flatMap(m => [m.text, m.easy].filter(Boolean));
+const missions = texts([...SPOTS.flatMap(s => s.missions || []), ...WEEKLY_BOSSES.map(b => b.mission)]);
 
 describe('스팟 목록', () => {
   it('id 가 겹치지 않고, 몹·시간대가 모두 있는 것', () => {
@@ -24,7 +26,7 @@ describe('스팟 목록', () => {
   });
   it('안전: 주차장 없음 · 건물 안 스팟은 뛰지 않음', () => {
     SPOTS.forEach(s => expect(s.name).not.toMatch(/주차/));
-    SPOTS.filter(s => !['field', 'gym'].includes(s.id)).flatMap(s => s.missions).forEach(m => expect(m).not.toMatch(/뛰|달리/));
+    SPOTS.filter(s => !['field', 'gym'].includes(s.id)).flatMap(s => texts(s.missions)).forEach(m => expect(m).not.toMatch(/뛰|달리/));
   });
   it('건강 원칙: 체형·외모·체중 말 없음', () => {
     [...Object.values(MOBS).flatMap(m => [m.name, m.habit]), ...missions]
@@ -158,6 +160,70 @@ describe('몹 만나기 · 열기', () => {
     expect(S.logs[d].spots).toEqual(['gym', 'main']);
     evaluate(S, '2026-12-24');
     expect(openedToday(S, d)).toEqual(['gym', 'main']); expect(openedToday(S, '2026-12-24')).toEqual([]);
+  });
+});
+
+describe('물리치기', () => {
+  const d = '2026-12-23', of = id => SPOTS.find(s => s.id === id);
+  const start = (g = {}) => newState(newPet('튼튼이', statsFromInputs({ cardio: 3, strength: 3, flex: 3, power: 3, height: 160, ...g }), d), d, 0);
+  const play = (S, id, day = d) => { openSpot(S, day, id); const m = encounter(of(id), day).missions.find(x => !x.walk && !x.meal); return beatSpot(S, day, id, m); };
+  it('코인·경험치·몹 도감, 하루 한 번', () => {
+    const S = start();
+    expect(beatSpot(S, d, 'main', of('main').missions[0])).toEqual({ ok: false, reason: 'closed' }); // QR 을 안 찍음
+    expect(play(S, 'main')).toEqual({ ok: true, ...SPOT_REWARD.spot, grew: false, isNew: true });
+    expect(play(S, 'main')).toEqual({ ok: false, reason: 'done' });
+    expect(S.coins).toBe(SPOT_REWARD.spot.coin); expect(S.pet.xp).toBe(SPOT_REWARD.spot.xp); expect(S.mobs).toEqual(['elevator']);
+    expect(play(S, 'main', '2026-12-24')).toMatchObject({ ok: true, isNew: false });
+  });
+  it('하루 경험치 상한, 코인은 계속', () => {
+    const S = start(), r = ['gym', 'main', 'annex_a', 'annex_b', 'field'].map(id => play(S, id));
+    expect(r.reduce((a, x) => a + x.xp, 0)).toBe(SPOT_DAILY_XP_MAX); expect(S.pet.xp).toBe(SPOT_DAILY_XP_MAX);
+    expect(r.at(-1)).toMatchObject({ ok: true, xp: 0, coin: SPOT_REWARD.spot.coin });
+  });
+  it('기숙사는 경험치 없이 코인만 (통학생과 공정)', () => {
+    const S = start(); expect(play(S, 'dorm')).toMatchObject({ xp: 0, coin: SPOT_REWARD.dorm.coin }); expect(S.pet.xp).toBe(0);
+  });
+  it('자고 있으면 깨어나지 않고 코인만', () => {
+    const S = start(); S.pet.sleeping = true; S.pet.hp = 0;
+    expect(play(S, 'main')).toMatchObject({ ok: true, xp: 0 }); expect(S.pet).toMatchObject({ sleeping: true, hp: 0, xp: 0 });
+  });
+  it('경험치가 차면 자람', () => { const S = start(); S.pet.xp = 18; expect(play(S, 'main').grew).toBe(true); });
+  it('급식실: 급식을 균형식으로 인증해야', () => {
+    const S = start(), m = of('cafeteria').missions[0], meal = (slot, place, groups) => certMeal(S, d, { slot, place, groups: new Set(groups), drink: '물' });
+    openSpot(S, d, 'cafeteria');
+    meal('아침', '집밥', ['곡류', '단백질', '채소']); expect(beatSpot(S, d, 'cafeteria', m).reason).toBe('meal');
+    meal('점심', '급식', ['곡류', '단백질', '채소']); expect(beatSpot(S, d, 'cafeteria', m).ok).toBe(true);
+  });
+  it('걷기 미션은 다 걸어야', () => {
+    const S = start(), m = of('field').missions.find(x => x.walk); openSpot(S, d, 'field');
+    expect(beatSpot(S, d, 'field', m).reason).toBe('walk'); expect(beatSpot(S, d, 'field', m, true).ok).toBe(true);
+  });
+  it('능력치가 높으면 짧은 미션, 보상은 같음', () => {
+    const hi = start({ flex: 1 }), lo = start({ flex: 5 }), enc = encounter(of('annex_a'), d);
+    expect(isEasy(hi, enc, enc.missions[0])).toBe(true); expect(isEasy(lo, enc, enc.missions[0])).toBe(false);
+    expect(play(hi, 'annex_a')).toEqual(play(lo, 'annex_a'));
+  });
+  it('다시 시작해도 몹 도감은 남고, 예전 저장(몹 없음)도 됨', () => {
+    const S = start(); play(S, 'main');
+    expect(applyKeep(start(), JSON.parse(JSON.stringify(keepOnRestart(S)))).mobs).toEqual(['elevator']);
+    expect(applyKeep(start(), { coins: 1, dex: [], items: null }).mobs).toBeUndefined();
+    expect(beatenToday(S, d)).toEqual(['main']);
+  });
+});
+
+describe('운동장 걷기', () => {
+  const area = box(10, 20, 0.001, 0.001); // 약 111m × 110m
+  const go = (pts, step, acc = 8) => pts.reduce((w, [la, ln], i) => addWalk(w, { lat: la, lng: ln, accuracy: acc, t: i * step * 1000 }, area), { m: 0, last: null });
+  const line = Array.from({ length: 10 }, (_, i) => [10 + i * 0.0001, 20.0005]); // 11.1m 씩 → 100m
+  it('걷는 속도면 거리로 셈', () => expect(go(line, 9).m).toBeCloseTo(100.2, 0));
+  it('시속 15km 넘으면 안 셈', () => expect(go(line, 2).m).toBe(0));
+  it('서서 흔들리는 위치·부정확한 위치·운동장 밖은 안 셈', () => {
+    expect(go(Array.from({ length: 50 }, (_, i) => [10.0005 + (i % 2) * 0.00004, 20.0005]), 2).m).toBe(0);
+    expect(go(line, 9, 40).m).toBe(0);
+    expect(go(line.map(([a, b]) => [a + 0.01, b]), 9).m).toBe(0);
+  });
+  it('한 바퀴 거리: 둘레의 80%, 최소·최대, 등록 안 했으면 기본', () => {
+    expect(lapGoal(area)).toBe(350); expect(lapGoal(box(10, 20, 0.0001, 0.0001))).toBe(100); expect(lapGoal(box(10, 20, 0.01, 0.01))).toBe(400); expect(lapGoal(null)).toBe(200);
   });
 });
 

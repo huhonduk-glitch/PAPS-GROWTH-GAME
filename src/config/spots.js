@@ -2,27 +2,33 @@
 // 지킬 것: 몹은 '나쁜 습관'만 (체형·외모·몸무게 금지). 주차장은 스팟으로 넣지 않는다.
 //          복도·계단 미션에는 뛰는 동작을 넣지 않는다.
 
-/** 몹. 이름은 모두 임시 */
+/** 몹. 이름과 그림(이모지)은 모두 임시 */
 export const MOBS = {
-  sit:      { name: '앉아만몬', habit: '온종일 앉아만 있는 습관' },
-  picky:    { name: '편식몬', habit: '좋아하는 것만 골라 먹는 습관' },
-  elevator: { name: '엘리베이터몬', habit: '한 층도 엘리베이터만 타는 습관' },
-  stiff:    { name: '뻐근몬', habit: '한 자세로 오래 있는 습관' },
-  still:    { name: '꼼짝몬', habit: '쉬는 시간에도 안 움직이는 습관' },
-  allnight: { name: '밤샘몬', habit: '늦게까지 휴대폰을 보는 습관' },
+  sit:      { name: '앉아만몬', icon: '🛋️', habit: '온종일 앉아만 있는 습관' },
+  picky:    { name: '편식몬', icon: '🍬', habit: '좋아하는 것만 골라 먹는 습관' },
+  elevator: { name: '엘리베이터몬', icon: '🛗', habit: '한 층도 엘리베이터만 타는 습관' },
+  stiff:    { name: '뻐근몬', icon: '🧊', habit: '한 자세로 오래 있는 습관' },
+  still:    { name: '꼼짝몬', icon: '🗿', habit: '쉬는 시간에도 안 움직이는 습관' },
+  allnight: { name: '밤샘몬', icon: '📱', habit: '늦게까지 휴대폰을 보는 습관' },
   // 체육관 주간 보스 (주마다 차례로, PAPS 종목 연습)
-  boss_flex:   { name: '뻣뻣몬', habit: '스트레칭을 건너뛰는 습관' },
-  boss_cardio: { name: '헉헉몬', habit: '숨차는 운동을 피하는 습관' },
-  boss_str:    { name: '털썩몬', habit: '힘쓰는 운동을 미루는 습관' },
-  boss_power:  { name: '느릿몬', habit: '몸 풀기를 미루는 습관' },
+  boss_flex:   { name: '뻣뻣몬', icon: '🪵', habit: '스트레칭을 건너뛰는 습관' },
+  boss_cardio: { name: '헉헉몬', icon: '💨', habit: '숨차는 운동을 피하는 습관' },
+  boss_str:    { name: '털썩몬', icon: '🥱', habit: '힘쓰는 운동을 미루는 습관' },
+  boss_power:  { name: '느릿몬', icon: '🐌', habit: '몸 풀기를 미루는 습관' },
 };
+
+/**
+ * 미션: { text, easy?, walk?, meal? }
+ * easy: 스팟(보스)의 stat 능력치가 SPOT_EASY_STAT 이상이면 대신 보여 주는 짧은 미션
+ * walk: 운동장에서 걸은 거리로 확인 · meal: 오늘 급식을 균형식(식품군 3가지 이상)으로 인증했는지로 확인
+ */
 
 /** 체육관 주간 보스 차례와 미션 */
 export const WEEKLY_BOSSES = [
-  { mob: 'boss_flex', mission: '앉아윗몸앞으로굽히기 자세 30초' },
-  { mob: 'boss_cardio', mission: '제자리에서 가볍게 뛰기 1분' },
-  { mob: 'boss_str', mission: '무릎 대고 팔굽혀펴기 10번' },
-  { mob: 'boss_power', mission: '제자리멀리뛰기 5번' },
+  { mob: 'boss_flex', stat: 'flex', mission: { text: '앉아윗몸앞으로굽히기 자세 30초', easy: '앉아윗몸앞으로굽히기 자세 20초' } },
+  { mob: 'boss_cardio', stat: 'cardio', mission: { text: '제자리에서 가볍게 뛰기 1분', easy: '제자리에서 가볍게 뛰기 40초' } },
+  { mob: 'boss_str', stat: 'strength', mission: { text: '무릎 대고 팔굽혀펴기 10번', easy: '무릎 대고 팔굽혀펴기 7번' } },
+  { mob: 'boss_power', stat: 'power', mission: { text: '제자리멀리뛰기 5번', easy: '제자리멀리뛰기 3번' } },
 ];
 
 /**
@@ -31,13 +37,13 @@ export const WEEKLY_BOSSES = [
  */
 const DAY = ['break', 'lunch', 'after'];
 export const SPOTS = [
-  { id: 'field', name: '운동장', icon: '🏃', mob: 'sit', open: DAY, missions: ['운동장 한 바퀴 걷기', '줄넘기 50번'] },
+  { id: 'field', name: '운동장', icon: '🏃', mob: 'sit', stat: 'cardio', open: DAY, missions: [{ text: '운동장 한 바퀴 걷기', walk: true }, { text: '줄넘기 50번', easy: '줄넘기 40번' }] },
   { id: 'gym', name: '체육관', icon: '🏀', boss: true, open: DAY },
-  { id: 'cafeteria', name: '급식실', icon: '🍚', mob: 'picky', open: DAY, missions: ['오늘 급식에서 식품군 3가지 이상 먹기'] },
-  { id: 'main', name: '본관', icon: '🏫', mob: 'elevator', open: DAY, missions: ['계단으로 천천히 올라가기', '계단 천천히 오르내리기 3번'] },
-  { id: 'annex_a', name: '별관 A동', icon: '🙆', mob: 'stiff', open: DAY, missions: ['목·어깨 스트레칭 1분'] },
-  { id: 'annex_b', name: '별관 B동', icon: '🚶', mob: 'still', open: DAY, missions: ['제자리 걷기 1분', '기지개 10초'] },
-  { id: 'dorm', name: '기숙사', icon: '🌙', mob: 'allnight', open: ['dorm'], missions: ['물 한 컵 마시기', '"자기 전 휴대폰 내려놓기" 약속하기'] },
+  { id: 'cafeteria', name: '급식실', icon: '🍚', mob: 'picky', open: DAY, missions: [{ text: '오늘 급식에서 식품군 3가지 이상 먹기', meal: true }] },
+  { id: 'main', name: '본관', icon: '🏫', mob: 'elevator', stat: 'strength', open: DAY, missions: [{ text: '계단으로 천천히 올라가기' }, { text: '계단 천천히 오르내리기 3번', easy: '계단 천천히 오르내리기 2번' }] },
+  { id: 'annex_a', name: '별관 A동', icon: '🙆', mob: 'stiff', stat: 'flex', open: DAY, missions: [{ text: '목·어깨 스트레칭 1분', easy: '목·어깨 스트레칭 40초' }] },
+  { id: 'annex_b', name: '별관 B동', icon: '🚶', mob: 'still', open: DAY, missions: [{ text: '제자리 걷기 1분' }, { text: '기지개 10초' }] },
+  { id: 'dorm', name: '기숙사', icon: '🌙', mob: 'allnight', open: ['dorm'], reward: 'dorm', missions: [{ text: '물 한 컵 마시기' }, { text: '"자기 전 휴대폰 내려놓기" 약속하기' }] },
 ];
 
 /**
@@ -62,3 +68,15 @@ export const AREA_MAX_ERROR_M = 25;
 export const NEAR_MAX_M = 50;
 /** 위치 오차가 이보다 크면(m) 믿지 않고 QR만으로 엶 (건물 안, '정확한 위치' 꺼짐) */
 export const TRUST_ERROR_M = 100;
+
+/* ---------- 보상 (같은 스팟은 하루 한 번) ---------- */
+/** 기숙사는 통학생과 차이가 나지 않게 경험치 없이 코인만 */
+export const SPOT_REWARD = { spot: { coin: 2, xp: 3 }, boss: { coin: 4, xp: 5 }, dorm: { coin: 4, xp: 0 } };
+export const SPOT_DAILY_XP_MAX = 10;  // 스팟으로 하루에 얻는 경험치 상한 (코인은 상한 없음)
+export const SPOT_EASY_STAT = 75;     // 능력치가 이 이상이면 짧은 미션 (보상은 같음)
+
+/* ---------- 운동장 걷기 ---------- */
+export const MAX_WALK_SPEED_KMH = 15; // 이보다 빠르면 거리에 넣지 않음 (자전거·차)
+export const WALK_LAP_SHARE = 0.8;    // 한 바퀴로 볼 거리 = 등록한 운동장 둘레의 이만큼 (안쪽으로 걸으므로)
+export const WALK_GOAL_M = [100, 400]; // 한 바퀴 거리의 최소·최대 (m)
+export const WALK_DEFAULT_M = 200;    // 운동장을 등록하지 않았을 때
