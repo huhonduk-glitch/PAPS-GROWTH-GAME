@@ -23,9 +23,38 @@ export const MOBS = {
  * walk: 운동장에서 걸은 거리로 확인 · meal: 오늘 급식을 균형식(식품군 3가지 이상)으로 인증했는지로 확인
  */
 
+/**
+ * 맨몸운동 미션. 장소의 원래 미션 옆에 BODY_PICK 개가 학생마다 · 날마다 · 장소마다 무작위로 더 나온다. 여기에 줄을 더하면 바로 나온다.
+ * at: 'stand' 서서 (급식실 빼고 어디서나) · 'floor' 손이나 등을 바닥에 대는 것 (체육관 · 기숙사만) · 'jump' 뛰는 것 (운동장 · 체육관만)
+ */
+export const BODY_MISSIONS = [
+  { at: 'stand', stat: 'strength', text: '스쿼트 15번', easy: '스쿼트 12번' },
+  { at: 'stand', stat: 'strength', text: '스쿼트 20번', easy: '스쿼트 15번' },
+  { at: 'stand', stat: 'strength', text: '한 발 앞으로 내디뎌 무릎 굽히기(런지) 양쪽 10번씩', easy: '한 발 앞으로 내디뎌 무릎 굽히기(런지) 양쪽 7번씩' },
+  { at: 'stand', stat: 'strength', text: '벽에 손 짚고 서서 팔굽혀펴기 15번', easy: '벽에 손 짚고 서서 팔굽혀펴기 12번' },
+  { at: 'stand', stat: 'strength', text: '벽에 등 대고 무릎 굽혀 앉아 30초 버티기', easy: '벽에 등 대고 무릎 굽혀 앉아 20초 버티기' },
+  { at: 'stand', stat: 'power', text: '발뒤꿈치 들었다 내리기 20번', easy: '발뒤꿈치 들었다 내리기 15번' },
+  { at: 'stand', stat: 'cardio', text: '무릎을 허리까지 올리며 제자리 걷기 40번', easy: '무릎을 허리까지 올리며 제자리 걷기 30번' },
+  { at: 'stand', stat: 'flex', text: '한 발로 서서 양쪽 20초씩 버티기', easy: '한 발로 서서 양쪽 15초씩 버티기' },
+  { at: 'stand', stat: 'flex', text: '한 팔 위로 뻗어 옆구리 늘리기 양쪽 20초씩', easy: '한 팔 위로 뻗어 옆구리 늘리기 양쪽 15초씩' },
+  { at: 'stand', stat: 'flex', text: '서서 윗몸 앞으로 천천히 숙여 20초 버티기', easy: '서서 윗몸 앞으로 천천히 숙여 15초 버티기' },
+  { at: 'floor', stat: 'strength', text: '무릎 대고 팔굽혀펴기 15번', easy: '무릎 대고 팔굽혀펴기 10번' },
+  { at: 'floor', stat: 'strength', text: '무릎 대고 팔굽혀펴기 20번', easy: '무릎 대고 팔굽혀펴기 15번' },
+  { at: 'floor', stat: 'strength', text: '팔꿈치로 받치고 몸을 곧게 펴서(플랭크) 30초 버티기', easy: '팔꿈치로 받치고 몸을 곧게 펴서(플랭크) 20초 버티기' },
+  { at: 'floor', stat: 'strength', text: '윗몸말아올리기 15번', easy: '윗몸말아올리기 10번' },
+  { at: 'floor', stat: 'strength', text: '누워서 무릎 세우고 엉덩이 들기 15번', easy: '누워서 무릎 세우고 엉덩이 들기 12번' },
+  { at: 'floor', stat: 'flex', text: '엎드려 팔다리 들고 10초 버티기 3번', easy: '엎드려 팔다리 들고 10초 버티기 2번' },
+  { at: 'jump', stat: 'cardio', text: '팔 벌려 뛰기 30번', easy: '팔 벌려 뛰기 20번' },
+  { at: 'jump', stat: 'cardio', text: '제자리에서 가볍게 뛰기 40초', easy: '제자리에서 가볍게 뛰기 30초' },
+  { at: 'jump', stat: 'power', text: '스쿼트하고 가볍게 뛰어오르기 10번', easy: '스쿼트하고 가볍게 뛰어오르기 7번' },
+];
+export const BODY_PICK = 2;
+/** 장소마다 할 수 있는 맨몸운동. 급식실은 먹는 곳이라 없음 */
+export const BODY_AT = { field: ['stand', 'jump'], gym: ['stand', 'floor', 'jump'], main: ['stand'], annex_a: ['stand'], annex_b: ['stand'], dorm: ['stand', 'floor'] };
+
 /** 체육관 주간 보스 차례와 미션 */
 export const WEEKLY_BOSSES = [
-  { mob: 'boss_flex', stat: 'flex', mission: { text: '앉아윗몸앞으로굽히기 자세 30초', easy: '앉아윗몸앞으로굽히기 자세 20초' } },
+  { mob: 'boss_flex', stat: 'flex', mission: { text: '다리 뻗고 앉아 윗몸 앞으로 숙여 30초 버티기', easy: '다리 뻗고 앉아 윗몸 앞으로 숙여 20초 버티기' } },
   { mob: 'boss_cardio', stat: 'cardio', mission: { text: '제자리에서 가볍게 뛰기 1분', easy: '제자리에서 가볍게 뛰기 40초' } },
   { mob: 'boss_str', stat: 'strength', mission: { text: '무릎 대고 팔굽혀펴기 10번', easy: '무릎 대고 팔굽혀펴기 7번' } },
   { mob: 'boss_power', stat: 'power', mission: { text: '제자리멀리뛰기 5번', easy: '제자리멀리뛰기 3번' } },
@@ -40,9 +69,9 @@ export const SPOTS = [
   { id: 'field', name: '운동장', icon: '🏃', mob: 'sit', stat: 'cardio', open: DAY, missions: [{ text: '운동장 한 바퀴 걷기', walk: true }, { text: '줄넘기 50번', easy: '줄넘기 40번' }] },
   { id: 'gym', name: '체육관', icon: '🏀', boss: true, open: DAY },
   { id: 'cafeteria', name: '급식실', icon: '🍚', mob: 'picky', open: DAY, missions: [{ text: '오늘 급식에서 식품군 3가지 이상 먹기', meal: true }] },
-  { id: 'main', name: '본관', icon: '🏫', mob: 'elevator', stat: 'strength', open: DAY, missions: [{ text: '계단으로 천천히 올라가기' }, { text: '계단 천천히 오르내리기 3번', easy: '계단 천천히 오르내리기 2번' }] },
-  { id: 'annex_a', name: '별관 A동', icon: '🙆', mob: 'stiff', stat: 'flex', open: DAY, missions: [{ text: '목·어깨 스트레칭 1분', easy: '목·어깨 스트레칭 40초' }] },
-  { id: 'annex_b', name: '별관 B동', icon: '🚶', mob: 'still', open: DAY, missions: [{ text: '제자리 걷기 1분' }, { text: '기지개 10초' }] },
+  { id: 'main', name: '본관', icon: '🏫', mob: 'elevator', stat: 'strength', open: DAY, missions: [{ text: '계단으로 한 층 천천히 올라가기' }, { text: '계단 천천히 오르내리기 3번', easy: '계단 천천히 오르내리기 2번' }] },
+  { id: 'annex_a', name: '별관 A동', icon: '🙆', mob: 'stiff', stat: 'flex', open: DAY, missions: [{ text: '목·어깨 천천히 늘리기 1분', easy: '목·어깨 천천히 늘리기 40초' }] },
+  { id: 'annex_b', name: '별관 B동', icon: '🚶', mob: 'still', open: DAY, missions: [{ text: '제자리 걷기 1분' }, { text: '두 팔 위로 뻗어 기지개 10초씩 3번' }] },
   { id: 'dorm', name: '기숙사', icon: '🌙', mob: 'allnight', open: ['dorm'], reward: 'dorm', missions: [{ text: '물 한 컵 마시기' }, { text: '"자기 전 휴대폰 내려놓기" 약속하기' }] },
 ];
 

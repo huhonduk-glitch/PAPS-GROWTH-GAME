@@ -1,15 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { SPOTS, MOBS, WEEKLY_BOSSES, OPEN_TIMES, HOLIDAY_SPOTS, SPOT_REWARD, SPOT_DAILY_XP_MAX, WILD } from '../src/config/spots.js';
+import { SPOTS, MOBS, WEEKLY_BOSSES, OPEN_TIMES, HOLIDAY_SPOTS, SPOT_REWARD, SPOT_DAILY_XP_MAX, WILD, BODY_MISSIONS, BODY_PICK, BODY_AT } from '../src/config/spots.js';
 import {
-  wildSpots, nextWild, crowdWaves, makeRuleQr, readRuleQr, ruleOn, emptyAreas, addPoint, makeSchoolCode, readSchoolCode, distanceTo, placeCheck,
+  missionsFor, wildSpots, nextWild, crowdWaves, makeRuleQr, readRuleQr, ruleOn, emptyAreas, addPoint, makeSchoolCode, readSchoolCode, distanceTo, placeCheck,
   spotTimes, isOpen, spotsReady, encounter, openSpot, openedToday,
   isEasy, beatSpot, beatenToday, lapGoal, addWalk,
 } from '../src/spots.js';
 import { newPet, newState, statsFromInputs, evaluate, certMeal, keepOnRestart, applyKeep } from '../src/game.js';
 
 const texts = ms => ms.flatMap(m => [m.text, m.easy].filter(Boolean));
-const missions = texts([...SPOTS.flatMap(s => s.missions || []), ...WEEKLY_BOSSES.map(b => b.mission)]);
+const missions = texts([...SPOTS.flatMap(s => s.missions || []), ...WEEKLY_BOSSES.map(b => b.mission), ...BODY_MISSIONS]);
 
 describe('스팟 목록', () => {
   it('id 가 겹치지 않고, 몹·시간대가 모두 있는 것', () => {
@@ -168,6 +168,31 @@ describe('여는 시간', () => {
   });
 });
 
+describe('맨몸운동 미션', () => {
+  const d = '2026-12-23', who = luck => ({ luck }), of = id => SPOTS.find(s => s.id === id);
+  it('장소 미션 + 서로 다른 체력 2개, 다시 열어도 그대로, 급식실은 없음', () => {
+    SPOTS.forEach(s => { for (let i = 1; i < 40; i++) {
+      const own = encounter(s, d).missions.length, a = missionsFor(who(i), s, d), body = a.slice(own);
+      expect(body.length).toBe(s.id === 'cafeteria' ? 0 : BODY_PICK); expect(new Set(body.map(m => m.stat)).size).toBe(body.length);
+      expect(missionsFor(who(i), s, d)).toEqual(a); body.forEach(m => expect(BODY_AT[s.id]).toContain(m.at));
+    } });
+  });
+  it('학생과 날이 바뀌면 달라지고, 모든 맨몸운동이 한 번은 나옴', () => {
+    const seen = new Set(); for (let i = 1; i < 300; i++) ['gym', 'field', 'dorm'].forEach(id => missionsFor(who(i), of(id), d).forEach(m => seen.add(m.text)));
+    BODY_MISSIONS.forEach(m => expect(seen, m.text).toContain(m.text));
+    expect(new Set(Array.from({ length: 20 }, (_, i) => JSON.stringify(missionsFor(who(5), of('gym'), `2026-12-${10 + i}`)))).size).toBeGreaterThan(10);
+  });
+  it('모든 맨몸운동에 횟수나 시간이 있고, 짧은 미션은 더 적음', () => BODY_MISSIONS.forEach(m => {
+    const n = t => Number(/(\d+)(번|초)(?!.*\d+번)/.exec(t)[1]);
+    expect(m.text).toMatch(/\d+(번|초|분)/); expect(m.easy.replace(/\d+/g, '#')).toBe(m.text.replace(/\d+/g, '#'));
+    expect(n(m.easy)).toBeLessThan(n(m.text));
+  }));
+  it('안전: 뛰는 것은 운동장·체육관만, 바닥 운동은 체육관·기숙사만', () => {
+    BODY_MISSIONS.filter(m => m.at !== 'jump').forEach(m => expect(m.text).not.toMatch(/뛰|달리/));
+    Object.entries(BODY_AT).forEach(([id, at]) => { if (at.includes('jump')) expect(['field', 'gym']).toContain(id); if (at.includes('floor')) expect(['gym', 'dorm']).toContain(id); });
+  });
+});
+
 describe('몹 만나기 · 열기', () => {
   it('체육관 보스는 월요일마다 바뀌고 4주에 한 바퀴', () => {
     const gym = SPOTS.find(s => s.id === 'gym'), name = d => encounter(gym, d).mob.name;
@@ -222,7 +247,7 @@ describe('물리치기', () => {
   });
   it('능력치가 높으면 짧은 미션, 보상은 같음', () => {
     const hi = start({ flex: 1 }), lo = start({ flex: 5 }), enc = encounter(of('annex_a'), d);
-    expect(isEasy(hi, enc, enc.missions[0])).toBe(true); expect(isEasy(lo, enc, enc.missions[0])).toBe(false);
+    expect(isEasy(hi, { ...enc.missions[0], stat: enc.stat })).toBe(true); expect(isEasy(lo, { ...enc.missions[0], stat: enc.stat })).toBe(false);
     expect(play(hi, 'annex_a')).toEqual(play(lo, 'annex_a'));
   });
   it('다시 시작해도 몹 도감은 남고, 예전 저장(몹 없음)도 됨', () => {

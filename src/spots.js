@@ -1,6 +1,6 @@
 // 튼튼 스팟 계산: 몹이 나타날 곳, 학교 영역, 열리는 시간, 학교 안 확인. 화면·카메라·위치 읽기 코드 없음.
 import {
-  SPOTS, MOBS, WEEKLY_BOSSES, OPEN_TIMES, HOLIDAY_SPOTS, HOLIDAYS, AREA_MAX_ERROR_M, NEAR_MAX_M, TRUST_ERROR_M, WILD, WILD_MAX_WAVES,
+  SPOTS, MOBS, WEEKLY_BOSSES, OPEN_TIMES, HOLIDAY_SPOTS, HOLIDAYS, AREA_MAX_ERROR_M, NEAR_MAX_M, TRUST_ERROR_M, WILD, WILD_MAX_WAVES, BODY_MISSIONS, BODY_PICK, BODY_AT,
   SPOT_REWARD, SPOT_DAILY_XP_MAX, SPOT_EASY_STAT, MAX_WALK_SPEED_KMH, WALK_LAP_SHARE, WALK_GOAL_M, WALK_DEFAULT_M,
 } from './config/spots.js';
 import { addXp, clamp, dayLog, dayRnd, daysBetween, fromMin, isBalanced, weekId } from './game.js';
@@ -108,8 +108,19 @@ export function encounter(spot, day) {
   const b = WEEKLY_BOSSES[((week % n) + n) % n];
   return { mobId: b.mob, mob: MOBS[b.mob], stat: b.stat, missions: [b.mission] };
 }
+/** 이 학생이 오늘 그 스팟에서 고를 수 있는 미션들: 장소 미션 + 맨몸운동 BODY_PICK 개 (다시 열어도 그대로, 서로 다른 체력) */
+export function missionsFor(S, spot, day) {
+  const { stat, missions } = encounter(spot, day), rnd = dayRnd(`${day}|${S.luck || 0}|${spot.id}|body`);
+  let pool = BODY_MISSIONS.filter(m => (BODY_AT[spot.id] || []).includes(m.at));
+  const body = [];
+  while (body.length < BODY_PICK && pool.length) {
+    const m = pool[Math.floor(rnd() * pool.length)]; body.push(m);
+    pool = pool.filter(x => x.stat !== m.stat);
+  }
+  return [...missions.map(m => ({ ...m, stat })), ...body];
+}
 /** 능력치가 높으면 짧은 미션. 보상은 같다 */
-export const isEasy = (S, enc, m) => !!m.easy && (S.pet.stats[enc.stat] || 0) >= SPOT_EASY_STAT;
+export const isEasy = (S, m) => !!m.easy && (S.pet.stats[m.stat] || 0) >= SPOT_EASY_STAT;
 
 export const openedToday = (S, day) => ((S.logs[day] || {}).spots || []);
 export const beatenToday = (S, day) => ((S.logs[day] || {}).beaten || []);

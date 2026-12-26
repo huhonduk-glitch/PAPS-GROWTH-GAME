@@ -18,7 +18,7 @@ import { draw } from './draw.js';
 import { load, save as store, clear, saveKeep, loadKeep, saveSchool, loadSchool } from './storage.js';
 import { SPOTS, MOBS } from './config/spots.js';
 import {
-  readSchoolCode, placeCheck, spotTimes, isOpen, spotsReady, encounter, openedToday, openSpot, wildSpots, nextWild, readRuleQr, ruleOn,
+  readSchoolCode, placeCheck, spotTimes, isOpen, spotsReady, encounter, openedToday, openSpot, missionsFor, wildSpots, nextWild, readRuleQr, ruleOn,
   spotOf, isEasy, beatenToday, beatSpot, schoolMealDone, lapGoal, addWalk,
 } from './spots.js';
 import { drawMap } from './map.js';
@@ -389,13 +389,13 @@ async function arrive(p) {
   if (navigator.vibrate) navigator.vibrate(200);
 }
 function showFound(p, day) {
-  const enc = encounter(p, day), { mob, missions } = enc, box = $('spotFound'), won = beatenToday(S, day).includes(p.id);
+  const { mob } = encounter(p, day), missions = missionsFor(S, p, day), box = $('spotFound'), won = beatenToday(S, day).includes(p.id);
   const title = `${p.boss ? '이번 주 보스 ' : ''}${mob.name}`;
   box.hidden = false;
   if (won) { box.innerHTML = `<div class="mob down" aria-hidden="true">${mob.icon}</div><div class="ln">${title}을 물리쳤어요!</div><div>오늘은 다 했어요. 내일 또 만나요.</div>`; return; }
   box.innerHTML = `<p class="stopnote">🛑 먼저 멈춰 서요. 주위를 살피고 안전한 곳에서 해요.</p>
     <div class="mob" aria-hidden="true">${mob.icon}</div><div class="ln">${title}이 나타났어요!</div><div>${mob.habit}이 몬스터가 됐어요. ${missions.length > 1 ? '하나를 골라' : '미션을'} 하면 물리칠 수 있어요.</div>
-    ${missions.map((m, i) => { const easy = isEasy(S, enc, m); return `<div class="mission"><div><b>🎯 ${easy ? m.easy : m.text}</b>${easy ? `<span class="hint">${STAT_NAMES[enc.stat]} 능력치가 높아서 짧아졌어요</span>` : ''}${m.walk ? '<span class="hint" id="walkTxt">화면을 켠 채로 걸어요. 다 걸으면 알려 줄게요.</span>' : ''}</div><button class="btn small" type="button" data-m="${i}"></button></div>`; }).join('')}`;
+    ${missions.map((m, i) => { const easy = isEasy(S, m); return `<div class="mission"><div><b>🎯 ${easy ? m.easy : m.text}</b>${easy ? `<span class="hint">${STAT_NAMES[m.stat]} 능력치가 높아서 짧아졌어요</span>` : ''}${m.walk ? '<span class="hint" id="walkTxt">화면을 켠 채로 걸어요. 다 걸으면 알려 줄게요.</span>' : ''}</div><button class="btn small" type="button" data-m="${i}"></button></div>`; }).join('')}`;
   box.querySelectorAll('[data-m]').forEach(b => {
     const m = missions[b.dataset.m], win = walked => finish(p, day, m, walked);
     if (m.walk) { b.textContent = '걷기 시작'; b.onclick = () => (walk ? stopWalk() : startWalk(b, () => { b.textContent = '했어요!'; b.onclick = () => win(true); })); }
