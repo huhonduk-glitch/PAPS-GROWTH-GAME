@@ -1,21 +1,18 @@
 import { describe, it, expect } from 'vitest';
-import { MAP_ROWS, MAP_SPOTS } from '../src/config/map.js';
+import { MAP_W, MAP_H, PINS, BUILDINGS } from '../src/config/map.js';
 import { SPOTS } from '../src/config/spots.js';
-import { mapBoxes } from '../src/map.js';
 
 describe('픽셀 지도', () => {
-  it('줄 길이가 같고 아는 글자만', () => {
-    MAP_ROWS.forEach(r => { expect(r.length).toBe(MAP_ROWS[0].length); [...r].forEach(c => expect('.#T' + Object.keys(MAP_SPOTS).join('')).toContain(c)); });
+  const ids = SPOTS.map(s => s.id).sort();
+  it('모든 스팟에 이름표와 건물이 있음 (운동장은 건물 없음)', () => {
+    expect(Object.keys(PINS).sort()).toEqual(ids);
+    expect([...new Set(BUILDINGS.map(b => b.spot).filter(Boolean)), 'field'].sort()).toEqual(ids);
   });
-  it('모든 스팟이 한 번씩', () => {
-    expect(mapBoxes().map(b => b.id).sort()).toEqual(SPOTS.map(s => s.id).sort());
-  });
-  it('스팟은 네모 한 덩어리이고 누르기 쉬운 크기', () => {
-    const chars = Object.keys(MAP_SPOTS);
-    mapBoxes().forEach((b, i) => {
-      for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) expect(MAP_ROWS[y][x], `${b.id} ${x},${y}`).toBe(chars[i]);
-      expect(MAP_ROWS.join('').split(chars[i]).length - 1).toBe(b.w * b.h);
-      expect(b.w).toBeGreaterThanOrEqual(5); expect(b.h).toBeGreaterThanOrEqual(4);
+  it('이름표는 지도 안에 있고, 휴대폰(지도 폭 280px)에서도 서로 겹치지 않음', () => {
+    const k = 280 / MAP_W, all = Object.entries(PINS);
+    all.forEach(([id, [x, y]], i) => {
+      expect(x > 10 && x < MAP_W - 10 && y > 10 && y < MAP_H - 10, id).toBe(true);
+      all.slice(i + 1).forEach(([id2, [x2, y2]]) => expect(Math.max(Math.abs(x - x2), Math.abs(y - y2)) * k, `${id}-${id2}`).toBeGreaterThanOrEqual(48));
     });
   });
 });
