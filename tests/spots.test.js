@@ -182,6 +182,11 @@ describe('맨몸운동 미션', () => {
     BODY_MISSIONS.forEach(m => expect(seen, m.text).toContain(m.text));
     expect(new Set(Array.from({ length: 20 }, (_, i) => JSON.stringify(missionsFor(who(5), of('gym'), `2026-12-${10 + i}`)))).size).toBeGreaterThan(10);
   });
+  it('모든 맨몸운동에 횟수나 시간이 있고, 짧은 미션은 더 적음', () => BODY_MISSIONS.forEach(m => {
+    const n = t => Number(/(\d+)(번|초)(?!.*\d+번)/.exec(t)[1]);
+    expect(m.text).toMatch(/\d+(번|초|분)/); expect(m.easy.replace(/\d+/g, '#')).toBe(m.text.replace(/\d+/g, '#'));
+    expect(n(m.easy)).toBeLessThan(n(m.text));
+  }));
   it('안전: 뛰는 것은 운동장·체육관만, 바닥 운동은 체육관·기숙사만', () => {
     BODY_MISSIONS.filter(m => m.at !== 'jump').forEach(m => expect(m.text).not.toMatch(/뛰|달리/));
     Object.entries(BODY_AT).forEach(([id, at]) => { if (at.includes('jump')) expect(['field', 'gym']).toContain(id); if (at.includes('floor')) expect(['gym', 'dorm']).toContain(id); });
