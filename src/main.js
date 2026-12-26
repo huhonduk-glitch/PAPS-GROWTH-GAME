@@ -17,7 +17,7 @@ import { STAGE_LABEL } from './config/dex.js';
 import { draw } from './draw.js';
 import { load, save as store, clear, saveKeep, loadKeep } from './storage.js';
 import { readCode, codeError, measuredText } from './pelog.js';
-import { showDemoButtons } from './demo.js';
+import { isDemo, showDemoButtons } from './demo.js';
 import { mdToHtml } from './privacy.js';
 import privacyMd from '../portfolio/privacy.md?raw';
 
@@ -625,5 +625,6 @@ if (S) save();
 $('setup').hidden = !!S;
 render();
 if (hello && !S.pet.sleeping) sayLine(hello);
+if (isDemo(location.search)) import('./teacher.js').then(m => m.initTeacher()); // 선생님 도구는 ?demo 주소에서만
 if (location.hash === '#privacy') openPanel('privacyPanel'); // 바로 가는 주소: papsgame.vercel.app/#privacy
 setInterval(() => { if (S && S.lastEval < today()) { evaluate(S, today()); save(); render(); } }, 60000);

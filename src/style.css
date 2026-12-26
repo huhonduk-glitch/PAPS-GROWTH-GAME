@@ -164,3 +164,27 @@ details.rule p{margin:6px 0 0}
 .policy table{border-collapse:collapse;font-size:.82rem}
 .policy th,.policy td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;min-width:3.5em}
 .policy th{background:var(--bg)}
+
+/* 선생님 설정 도구 · 스팟 포스터 (?demo) */
+#teacher .btn,#teacher .chip{min-height:48px;word-break:keep-all}
+#teacher .warn{color:var(--warn)}
+textarea{font:inherit;font-size:.82rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 10px;width:100%}
+.areamap svg{display:block;width:100%;max-height:280px;background:var(--bg);border-radius:12px}
+.areamap polygon{fill-opacity:.18;stroke-width:2;vector-effect:non-scaling-stroke}
+.areamap .school{fill:#2E7DF6;stroke:#2E7DF6}.areamap .field{fill:#1E8A5A;stroke:#1E8A5A}.areamap .exclude{fill:#C2410C;stroke:#C2410C}
+#posters{max-width:440px;margin:18px auto 0;display:flex;flex-direction:column;gap:18px}
+.poster{background:#fff;color:#1F2A33;border-radius:18px;padding:24px;text-align:center;font-family:var(--f-disp);font-size:1.3rem}
+.poster p{margin:6px 0}.poster .ptop{color:#B4530F}.poster .psmall{font-size:1rem;color:#55636F}
+.poster h2{font-weight:400;font-size:2.4rem;margin:0}
+.poster canvas{width:50%;margin:8px auto;border-radius:12px}
+.pqr svg{display:block;width:80%;height:auto;margin:0 auto}
+@media print{
+  @page{size:A4;margin:12mm}
+  body:has(.poster){padding:0;background:#fff}
+  body:has(.poster) :is(.wrap,.toast,.modal){display:none!important}
+  #posters{max-width:none;margin:0;display:block}
+  .poster{height:270mm;padding:0;font-size:22pt;break-after:page;break-inside:avoid;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .poster:last-child{break-after:auto}
+  .poster h2{font-size:52pt}.poster .psmall{font-size:16pt}
+  .poster canvas{width:80mm}.pqr svg{width:120mm}
+}
