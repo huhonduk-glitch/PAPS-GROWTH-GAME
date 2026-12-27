@@ -1,9 +1,9 @@
 // 튼튼 스팟 계산: 몹이 나타날 곳, 학교 영역, 열리는 시간, 학교 안 확인. 화면·카메라·위치 읽기 코드 없음.
 import {
-  SPOTS, MOBS, WEEKLY_BOSSES, OPEN_TIMES, HOLIDAY_SPOTS, HOLIDAYS, AREA_MAX_ERROR_M, NEAR_MAX_M, TRUST_ERROR_M, WILD, WILD_MAX_WAVES, BODY_MISSIONS, BODY_PICK, BODY_AT,
+  SPOTS, MOBS, WEEKLY_BOSSES, OPEN_TIMES, HOLIDAY_SPOTS, HOLIDAYS, AREA_MAX_ERROR_M, NEAR_MAX_M, TRUST_ERROR_M, WILD, WILD_MAX_WAVES, BODY_MISSIONS, BODY_PICK, BODY_AT, MOTION, OPEN_FROM, MEDALS, RARE_ONE_IN, RARE_COIN, DEX_REWARD,
   SPOT_REWARD, SPOT_DAILY_XP_MAX, SPOT_EASY_STAT, MAX_WALK_SPEED_KMH, WALK_LAP_SHARE, WALK_GOAL_M, WALK_DEFAULT_M,
 } from './config/spots.js';
-import { addXp, clamp, dayLog, dayRnd, daysBetween, fromMin, isBalanced, weekId } from './game.js';
+import { addXp, clamp, dayLog, dayRnd, daysBetween, fromMin, grantItem, isBalanced, weekId } from './game.js';
 
 /* ---------- 학교 영역 · 학교 QR ----------
  * 저장소와 앱 주소가 공개라 좌표를 파일에 넣지 않고 '학교 QR' 글자로만 옮긴다.
@@ -87,7 +87,8 @@ export function placeCheck(area, pos) {
 const mins = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 const isHoliday = (day, holidays) => [0, 6].includes(new Date(`${day}T00:00`).getDay()) || holidays.some(([a, b]) => a <= day && day <= (b || a));
 /** 그날 이 스팟이 열리는 시간들 [['12:50','13:40'], …]. 안 여는 날이면 [] */
-export function spotTimes(spot, day, { times = OPEN_TIMES, holidays = HOLIDAYS, rule = null } = {}) {
+export function spotTimes(spot, day, { times = OPEN_TIMES, holidays = HOLIDAYS, rule = null, from = OPEN_FROM } = {}) {
+  if (!rule && day < from) return [];
   if (rule && !rule.spots.includes(spot.id)) return [];
   if (rule && rule.end) return [[fromMin(rule.start), fromMin(rule.end)]];
   const names = isHoliday(day, holidays) ? (HOLIDAY_SPOTS.includes(spot.id) ? ['holiday'] : []) : spot.open;
@@ -95,8 +96,8 @@ export function spotTimes(spot, day, { times = OPEN_TIMES, holidays = HOLIDAYS, 
 }
 /** min: 지금 시각(분) */
 export const isOpen = (spot, day, min, opt) => spotTimes(spot, day, opt).some(([a, b]) => mins(a) <= min && min < mins(b));
-/** 시각을 하나라도 채웠나 — 안 채웠으면 학생 화면에 스팟 버튼을 보이지 않는다 */
-export const spotsReady = (times = OPEN_TIMES) => Object.values(times).some(t => t.length > 0);
+/** 여는 날이 됐고 시각을 하나라도 채웠나 — 안 채웠으면 학생 화면에 스팟 버튼을 보이지 않는다 */
+export const spotsReady = (day, times = OPEN_TIMES, from = OPEN_FROM) => day >= from && Object.values(times).some(t => t.length > 0);
 
 /* ---------- 오늘 만나는 몹 · 물리치기 ---------- */
 export const spotOf = id => SPOTS.find(s => s.id === id) || null;
@@ -125,6 +126,20 @@ export function missionTime(text) {
   if (!m) return null;
   const both = text.includes('양쪽'), n = /\d+(?:초|분)(?:씩| 버티기) (\d+)번/.exec(text);
   return { sec: m[1] * (m[2] === '분' ? 60 : 1), sets: both ? 2 : n ? Number(n[1]) : 1, both };
+}
+/** 움직임으로 셀 횟수. 못 세는 미션이면 0 */
+export const missionReps = (m, text) => (m.motion ? Number(/(\d+)번/.exec(text)[1]) : 0);
+/** 세는 함수를 만듦: (움직임 크기 m/s², 시각 ms) → 지금까지 센 횟수. 크기만 쓰므로 휴대폰을 어느 쪽으로 들어도 됨. 값은 저장하지 않음 */
+export function repCounter(kind) {
+  const { low, high, gap, smooth, per } = MOTION[kind];
+  let v = 0, prev = null, armed = false, last = -Infinity, hits = 0;
+  return (mag, t) => {
+    const dt = prev === null ? 0 : (t - prev) / 1000; prev = t;
+    v += (mag - 9.81 - v) * Math.min(1, dt / smooth);
+    if (v < low) armed = true;
+    else if (armed && v > high && t - last >= gap) { armed = false; last = t; hits++; }
+    return Math.floor(hits / per);
+  };
 }
 /** 능력치가 높으면 짧은 미션. 보상은 같다 */
 export const isEasy = (S, m) => !!m.easy && (S.pet.stats[m.stat] || 0) >= SPOT_EASY_STAT;
@@ -182,12 +197,23 @@ export function readRuleQr(text) {
 /** 오늘 쓰는 선생님 규칙. 없거나 날짜가 아니면 null */
 export const ruleOn = (S, day) => (S && S.rule && S.rule.from <= day && day <= S.rule.until ? S.rule : null);
 
-/** 오늘 급식을 균형식으로/** 오늘 급식을 균형식으로 인증했나 */
+/** 오늘 급식을 균형식으로 인증했나 */
 export const schoolMealDone = (S, day) => ((S.logs[day] || {}).meals || []).some(m => m.place === '급식' && isBalanced(m));
 
+/* ---------- 메달 · 희귀 몹 · 도감 완성 ---------- */
+/** 그 몹을 물리친 횟수 (횟수를 세기 전에 만난 몹은 1번으로 봄) */
+export const killsOf = (S, id) => (S.kills || {})[id] || ((S.mobs || []).includes(id) ? 1 : 0);
+export const medalsOf = id => MEDALS[id.startsWith('boss_') ? 'boss' : 'mob'];
+/** 지금 메달과 다음 메달. 없으면 null */
+export function medalOf(S, id) { const n = killsOf(S, id), M = medalsOf(id); return { now: M.filter(m => n >= m[0]).at(-1) || null, next: M.find(m => n < m[0]) || null }; }
+/** 오늘 이 스팟의 몹이 반짝이는 희귀 몹인가. 앱을 다시 열어도 그대로 */
+export const isRare = (S, spot, day) => dayRnd(`${day}|${S.luck || 0}|${spot.id}|rare`)() < 1 / RARE_ONE_IN;
+const DEX_NEED = Object.keys(MOBS).filter(id => !SPOTS.some(p => p.reward === 'dorm' && p.mob === id));
+export const dexFull = S => DEX_NEED.every(id => (S.mobs || []).includes(id));
+
 /**
- * 미션을 마쳤을 때. 결과 {ok, coin, xp, grew, isNew(몹 도감에 처음)} 또는 {ok:false, reason:'closed'|'done'|'meal'|'walk'|'time'}
- * 자고 있는 튼튼몬은 깨어나지 않고(운동·끼니 인증으로만) 코인만 받는다. checked: 앱이 거리나 시간을 다 쟀나
+ * 미션을 마쳤을 때. 결과 {ok, coin(모두 더한 것), xp, grew, isNew(몹 도감에 처음), rare, medal(새로 받은 메달)|null, full(도감을 막 채움)} 또는 {ok:false, reason:'closed'|'done'|'meal'|'walk'|'time'|'count'}
+ * 자고 있는 튼튼몬은 깨어나지 않고(운동·끼니 인증으로만) 코인만 받는다. checked: 앱이 거리나 시간, 횟수를 다 쟀나
  */
 export function beatSpot(S, day, id, mission, checked = false) {
   const spot = spotOf(id);
@@ -196,14 +222,21 @@ export function beatSpot(S, day, id, mission, checked = false) {
   if (mission.meal && !schoolMealDone(S, day)) return { ok: false, reason: 'meal' };
   if (mission.walk && !checked) return { ok: false, reason: 'walk' };
   if (missionTime(mission.text) && !checked) return { ok: false, reason: 'time' };
+  if (mission.motion && !checked) return { ok: false, reason: 'count' };
   const L = dayLog(S, day), R = SPOT_REWARD[spot.reward || (spot.boss ? 'boss' : 'spot')], { mobId } = encounter(spot, day);
   const xp = S.pet.sleeping ? 0 : Math.min(R.xp, SPOT_DAILY_XP_MAX - (L.spotXp || 0));
   L.beaten = [...(L.beaten || []), id];
   L.spotXp = (L.spotXp || 0) + xp;
-  S.coins = (S.coins || 0) + R.coin;
-  const isNew = !(S.mobs || []).includes(mobId);
+  const rare = isRare(S, spot, day), isNew = !(S.mobs || []).includes(mobId), kills = killsOf(S, mobId) + 1;
+  S.kills = { ...S.kills, [mobId]: kills };
   if (isNew) S.mobs = [...(S.mobs || []), mobId];
-  return { ok: true, coin: R.coin, xp, grew: xp > 0 && addXp(S, xp), isNew };
+  if (rare) S.shiny = [...new Set([...(S.shiny || []), mobId])];
+  const medal = medalsOf(mobId).find(m => m[0] === kills) || null;
+  const full = dexFull(S) && !(S.titles || []).includes(DEX_REWARD.title);
+  if (full) { S.titles = [...(S.titles || []), DEX_REWARD.title]; grantItem(S, DEX_REWARD.item); }
+  const coin = R.coin * (rare ? RARE_COIN : 1) + (medal ? medal[3] : 0) + (full ? DEX_REWARD.coin : 0);
+  S.coins = (S.coins || 0) + coin;
+  return { ok: true, coin, xp, grew: xp > 0 && addXp(S, xp), isNew, rare, medal, full };
 }
 
 /* ---------- 운동장 걷기 (걷는 동안 메모리에만 있음) ---------- */

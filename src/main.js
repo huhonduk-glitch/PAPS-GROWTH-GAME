@@ -16,9 +16,9 @@ import { INDOOR_KINDS } from './config/dialogues.js';
 import { STAGE_LABEL } from './config/dex.js';
 import { draw } from './draw.js';
 import { load, save as store, clear, saveKeep, loadKeep, saveSchool, loadSchool } from './storage.js';
-import { SPOTS, MOBS } from './config/spots.js';
+import { SPOTS, MOBS, MOTION, RARE_COIN, DEX_REWARD } from './config/spots.js';
 import {
-  readSchoolCode, placeCheck, spotTimes, isOpen, spotsReady, encounter, openedToday, openSpot, missionsFor, missionTime, wildSpots, nextWild, readRuleQr, ruleOn,
+  readSchoolCode, placeCheck, spotTimes, isOpen, spotsReady, encounter, openedToday, openSpot, missionsFor, missionTime, missionReps, repCounter, isRare, killsOf, medalOf, wildSpots, nextWild, readRuleQr, ruleOn,
   spotOf, isEasy, beatenToday, beatSpot, schoolMealDone, lapGoal, addWalk,
 } from './spots.js';
 import { drawMap } from './map.js';
@@ -302,7 +302,7 @@ function render() {
 
 /* ---------- 튼튼 스팟 ---------- */
 /** 여는 시간을 채웠거나 체험 주소일 때만 학생 화면에 보임 */
-const spotsOn = () => spotsReady() || isDemo(location.search) || !!ruleOn(S, today());
+const spotsOn = () => spotsReady(today()) || isDemo(location.search) || !!ruleOn(S, today());
 const spotMsg = (t, warn = false) => { $('spotMsg').textContent = t; $('spotMsg').classList.toggle('warn', warn); };
 const clockMin = () => new Date().getHours() * 60 + new Date().getMinutes();
 const wildOpt = day => ({ demo: isDemo(location.search), rule: ruleOn(S, day) });
@@ -374,7 +374,8 @@ async function arrive(p) {
   const day = today(), gone = () => { $('spotFound').hidden = true; renderSpots(); spotMsg('몹이 다른 곳으로 갔어요. 지도에서 다시 찾아봐요.', true); };
   if (!wildNow(day).includes(p.id)) { gone(); return; }
   const area = readSchoolCode(loadSchool()), onField = p.id === 'field' && area && area.field, rule = ruleOn(S, day);
-  if (!area && !isDemo(location.search) && !(rule && rule.end)) // 선생님이 시간을 정해 직접 띄운 때는 학교 등록 없이도 { spotMsg('먼저 학교 QR을 한 번 찍어 주세요. 선생님께 보여 달라고 해요.', true); return; }
+  // 선생님이 시간을 정해 직접 띄운 때는 학교 등록 없이도
+  if (!area && !isDemo(location.search) && !(rule && rule.end)) { spotMsg('먼저 학교 QR을 한 번 찍어 주세요. 선생님께 보여 달라고 해요.', true); return; }
   if (area) {
     spotMsg('도착했는지 확인하고 있어요…');
     const mine = S; $('bArrive').disabled = true;
@@ -389,18 +390,19 @@ async function arrive(p) {
   if (navigator.vibrate) navigator.vibrate(200);
 }
 function showFound(p, day) {
-  const { mob } = encounter(p, day), missions = missionsFor(S, p, day), box = $('spotFound'), won = beatenToday(S, day).includes(p.id);
-  const title = `${p.boss ? '이번 주 보스 ' : ''}${mob.name}`;
+  const { mob } = encounter(p, day), missions = missionsFor(S, p, day), box = $('spotFound'), won = beatenToday(S, day).includes(p.id), rare = isRare(S, p, day);
+  const title = `${p.boss ? '이번 주 보스 ' : ''}${rare ? '✨반짝 ' : ''}${mob.name}`, cls = rare ? ' rare' : '';
   box.hidden = false;
-  if (won) { box.innerHTML = `<div class="mob down" aria-hidden="true">${mob.icon}</div><div class="ln">${title}을 물리쳤어요!</div><div>오늘은 다 했어요. 내일 또 만나요.</div>`; return; }
+  if (won) { box.innerHTML = `<div class="mob down${cls}" aria-hidden="true">${mob.icon}</div><div class="ln">${title}을 물리쳤어요!</div><div>오늘은 다 했어요. 내일 또 만나요.</div>`; return; }
   box.innerHTML = `<p class="stopnote">🛑 먼저 멈춰 서요. 주위를 살피고 안전한 곳에서 해요.</p>
-    <div class="mob" aria-hidden="true">${mob.icon}</div><div class="ln">${title}이 나타났어요!</div><div>${mob.habit}이 몬스터가 됐어요. ${missions.length > 1 ? '하나를 골라' : '미션을'} 하면 물리칠 수 있어요.</div>
-    ${missions.map((m, i) => { const easy = isEasy(S, m), time = missionTime(easy ? m.easy : m.text); return `<div class="mission"><div><b>🎯 ${easy ? m.easy : m.text}</b>${easy ? `<span class="hint">${STAT_NAMES[m.stat]} 능력치가 높아서 짧아졌어요</span>` : ''}${m.walk ? '<span class="hint" id="walkTxt">화면을 켠 채로 걸어요. 다 걸으면 알려 줄게요.</span>' : ''}${time ? '<span class="hint holdtxt">시작을 누르면 앱이 시간을 재요.</span>' : ''}</div><button class="btn small" type="button" data-m="${i}"></button></div>`; }).join('')}`;
+    <div class="mob${cls}" aria-hidden="true">${mob.icon}</div><div class="ln">${title}이 나타났어요!</div>${rare ? `<div>✨ 드물게 나오는 몹이에요. 코인을 ${RARE_COIN}배로 받아요!</div>` : ''}<div>${mob.habit}이 몬스터가 됐어요. ${missions.length > 1 ? '하나를 골라' : '미션을'} 하면 물리칠 수 있어요.</div>
+    ${missions.map((m, i) => { const easy = isEasy(S, m), time = missionTime(easy ? m.easy : m.text); return `<div class="mission"><div><b>🎯 ${easy ? m.easy : m.text}</b>${easy ? `<span class="hint">${STAT_NAMES[m.stat]} 능력치가 높아서 짧아졌어요</span>` : ''}${m.walk ? '<span class="hint" id="walkTxt">화면을 켠 채로 걸어요. 다 걸으면 알려 줄게요.</span>' : ''}${time ? '<span class="hint holdtxt">시작을 누르면 앱이 시간을 재요.</span>' : ''}${m.motion ? `<span class="hint holdtxt">시작을 누르면 앱이 횟수를 세요. ${MOTION[m.motion].how}.</span>` : ''}</div><button class="btn small" type="button" data-m="${i}"></button></div>`; }).join('')}`;
   box.querySelectorAll('[data-m]').forEach(b => {
     const m = missions[b.dataset.m], time = missionTime(isEasy(S, m) ? m.easy : m.text), win = checked => finish(p, day, m, checked);
     const ready = () => { b.textContent = '했어요!'; b.onclick = () => win(true); };
     if (m.walk) { b.textContent = '걷기 시작'; b.onclick = () => (walk ? stopWalk() : startWalk(b, ready)); }
     else if (time) { b.textContent = '시작'; b.onclick = () => (hold && hold.btn === b ? stopHold() : startHold(b, b.closest('.mission').querySelector('.holdtxt'), time, ready)); }
+    else if (m.motion) { b.textContent = '시작'; b.onclick = () => (hold && hold.btn === b ? stopHold() : startCount(b, b.closest('.mission').querySelector('.holdtxt'), m.motion, missionReps(m, isEasy(S, m) ? m.easy : m.text), ready)); }
     else if (m.meal && !schoolMealDone(S, day)) { b.textContent = '급식 인증하기'; b.onclick = openSchoolMeal; }
     else { b.textContent = '했어요!'; b.onclick = () => win(false); }
   });
@@ -411,7 +413,7 @@ function finish(p, day, mission, checked) {
   const r = beatSpot(S, day, p.id, mission, checked);
   if (!r.ok) return;
   stopWalk(); save(); render(); renderSpots(); showFound(p, day);
-  const got = [`코인 +${r.coin}`, r.xp ? `경험치 +${r.xp}` : '', r.isNew ? '몹 도감에 새로 들어왔어요' : ''].filter(Boolean).join(' · ');
+  const got = [`코인 +${r.coin}`, r.xp ? `경험치 +${r.xp}` : '', r.isNew ? '몹 도감에 새로 들어왔어요' : '', r.medal ? `${r.medal[2]} ${encounter(p, day).mob.name} ${r.medal[1]}!` : '', r.full ? `🛡️ 몹 도감 완성! 칭호 「${DEX_REWARD.title}」와 방패를 받았어요` : ''].filter(Boolean).join(' · ');
   spotMsg(S.pet.sleeping ? `${got}. 튼튼몬은 아직 자고 있어요. 운동이나 끼니를 인증하면 깨어나요.` : got);
   if (r.grew) { grewSay(); toast($('lcdMsg').textContent); } else say(`${encounter(p, day).mob.name}을 물리쳤어요! ${got}`, true);
 }
@@ -446,18 +448,61 @@ function stopWalk() {
 /* 시간 미션 재기: 준비 3초 → 정한 시간 → (양쪽 · 여러 번이면 다시 준비 3초). 다 재야 [했어요!] 가 열림 */
 let hold = null; // {btn, txt, id, lock, audio}
 const HOLD_READY = 3;
-function startHold(btn, txt, { sec, sets, both }, onDone) {
+function beginHold(btn, txt) {
   stopWalk();
-  const t0 = Date.now(), one = HOLD_READY + sec, me = hold = { btn, txt, id: null, lock: null, audio: null };
+  const me = hold = { btn, txt, id: null, lock: null, audio: null, off: null, stopped: null };
   try { me.audio = new AudioContext(); } catch { /* 소리 없이도 됨 */ }
-  const ring = (hz, ms) => { // 휴대폰을 안 보고도 알 수 있게 짧은 소리와 진동
-    if (navigator.vibrate) navigator.vibrate(ms);
-    if (!me.audio) return;
-    const o = me.audio.createOscillator(), g = me.audio.createGain(); g.gain.value = 0.12; o.frequency.value = hz;
-    o.connect(g).connect(me.audio.destination); o.start(); o.stop(me.audio.currentTime + ms / 1000);
-  };
   if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { if (hold === me) me.lock = l; else l.release(); }).catch(() => {});
   btn.textContent = '그만'; txt.classList.add('count');
+  return me;
+}
+/** 휴대폰을 안 보고도 알 수 있게 짧은 소리와 진동 */
+function ringHold(me, hz, ms, buzz = true) {
+  if (buzz && navigator.vibrate) navigator.vibrate(ms);
+  if (!me.audio) return;
+  const o = me.audio.createOscillator(), g = me.audio.createGain(); g.gain.value = 0.12; o.frequency.value = hz;
+  o.connect(g).connect(me.audio.destination); o.start(); o.stop(me.audio.currentTime + ms / 1000);
+}
+/**
+ * 횟수 미션 세기: 준비 3초 → 움직임으로 셈(값은 메모리에서 바로 버림). 움직임을 못 읽는 기기나 허용하지 않은 학생은 스스로 세고 누른다.
+ * 세는 동안에는 진동하지 않음 — 진동이 움직임으로 잡히므로 소리만 냄
+ */
+function startCount(btn, txt, kind, goal, onDone) {
+  const me = beginHold(btn, txt), count = repCounter(kind);
+  let t0 = Date.now(), n = 0, seen = false, go = false;
+  const self = t => { endHold(); txt.textContent = t; onDone(); };
+  const onMove = e => {
+    const a = e.accelerationIncludingGravity;
+    if (!a || a.x === null) return;
+    seen = true;
+    if (!go) return;
+    const now = count(Math.hypot(a.x, a.y, a.z), e.timeStamp);
+    if (now === n) return;
+    n = now;
+    if (n >= goal) { self(`✓ ${goal}번 다 했어요!`); ringHold(me, 1046, 500); return; }
+    ringHold(me, n % 5 ? 660 : 880, 70, false); txt.textContent = `${n} / ${goal}번`;
+  };
+  const listen = () => {
+    if (hold !== me) return; // 허용을 묻는 동안 그만둠
+    addEventListener('devicemotion', onMove); me.off = () => removeEventListener('devicemotion', onMove);
+    t0 = Date.now();
+    me.id = setInterval(() => {
+      const s = (Date.now() - t0) / 1000;
+      if (s < HOLD_READY) { txt.textContent = `준비… ${Math.ceil(HOLD_READY - s)}`; return; }
+      if (!seen) { self('이 기기에서는 움직임을 읽을 수 없어요. 스스로 세고 눌러요.'); return; }
+      if (!go) { go = true; ringHold(me, 784, 150, false); txt.textContent = `0 / ${goal}번`; }
+    }, 200);
+  };
+  // 충분히 움직였는데 덜 세졌으면(횟수만큼의 초) 그만을 눌러 스스로 마칠 수 있음
+  me.stopped = () => { if (!go || (Date.now() - t0) / 1000 < HOLD_READY + goal) return false; self(`앱은 ${n}번 셌어요. 다 했으면 눌러요.`); return true; };
+  if (!window.DeviceMotionEvent) { self('이 기기에서는 움직임을 읽을 수 없어요. 스스로 세고 눌러요.'); return; }
+  const ask = DeviceMotionEvent.requestPermission; // 아이폰은 물어봐야 함
+  if (!ask) { listen(); return; }
+  ask.call(DeviceMotionEvent).then(r => { if (r === 'granted') listen(); else if (hold === me) self('움직임을 허용하지 않아도 괜찮아요. 스스로 세고 눌러요.'); })
+    .catch(() => { if (hold === me) self('움직임을 읽을 수 없어요. 스스로 세고 눌러요.'); });
+}
+function startHold(btn, txt, { sec, sets, both }, onDone) {
+  const me = beginHold(btn, txt), ring = (hz, ms) => ringHold(me, hz, ms), t0 = Date.now(), one = HOLD_READY + sec;
   let last = '';
   const tick = () => {
     const s = (Date.now() - t0) / 1000, k = Math.floor(s / one), at = s - k * one;
@@ -470,14 +515,14 @@ function startHold(btn, txt, { sec, sets, both }, onDone) {
   me.id = setInterval(tick, 200); tick();
 }
 function endHold() {
-  const h = hold; hold = null; clearInterval(h.id); if (h.lock) h.lock.release();
+  const h = hold; hold = null; clearInterval(h.id); if (h.off) h.off(); if (h.lock) h.lock.release();
   if (h.audio) setTimeout(() => h.audio.close(), 800); // 끝나는 소리가 잘리지 않게
   h.txt.classList.remove('count');
 }
 function stopHold() {
-  if (!hold) return;
+  if (!hold || (hold.stopped && hold.stopped())) return;
   const { btn, txt } = hold; endHold();
-  btn.textContent = '시작'; txt.textContent = '멈췄어요. 다시 시작하면 처음부터 재요.';
+  btn.textContent = '시작'; txt.textContent = '멈췄어요. 다시 시작하면 처음부터 해요.';
 }
 
 /* ---------- 도감 ---------- */
@@ -509,19 +554,24 @@ function renderBadges() {
   $('badgeGrid').innerHTML = STREAK_BADGES.map(([n, icon]) => `<div class="dexcell${best >= n ? '' : ' unmet'}" role="img" aria-label="연속 ${n}일 배지 ${best >= n ? '받음' : '아직 못 받음'}"><i>${best >= n ? icon : '🔒'}</i><span>${n}일</span></div>`).join('');
   $('badgeTxt').textContent = `가장 길었던 연속 기록 ${best}일` + (next ? ` · 다음 배지는 ${next[0]}일` : ' · 배지를 모두 모았어요!') + '. 연속이 끊겨도 배지는 남아요.';
 }
+function mobStory(id) {
+  const { next } = medalOf(S, id), n = killsOf(S, id);
+  return `${MOBS[id].name} · ${MOBS[id].habit}. ${n}번 물리쳤어요. ${(S.shiny || []).includes(id) ? '✨반짝 몹도 만났어요. ' : ''}${next ? `${next[0] - n}번 더 물리치면 ${next[2]} ${next[1]}(코인 ${next[3]})!` : '금메달까지 모두 받았어요!'}`;
+}
 function renderMobDex() {
   const have = new Set(S.mobs || []), ids = Object.keys(MOBS);
   $('mobDex').hidden = !(spotsOn() || have.size);
   $('mobCount').textContent = `물리친 몹 ${ids.filter(id => have.has(id)).length} / ${ids.length}`;
-  $('mobGrid').innerHTML = ids.map(id => { const met = have.has(id); return `<button class="dexcell${met ? '' : ' unmet'}${mobPick === id ? ' on' : ''}" type="button" data-mob="${id}" aria-label="${met ? MOBS[id].name : '아직 못 만난 몹'}"><i aria-hidden="true">${met ? MOBS[id].icon : '❔'}</i><span>${met ? MOBS[id].name : '???'}</span></button>`; }).join('');
+  const shiny = new Set(S.shiny || []);
+  $('mobGrid').innerHTML = ids.map(id => { const met = have.has(id), md = met && medalOf(S, id).now; return `<button class="dexcell${met ? '' : ' unmet'}${mobPick === id ? ' on' : ''}" type="button" data-mob="${id}" aria-label="${met ? MOBS[id].name : '아직 못 만난 몹'}"><i aria-hidden="true"${shiny.has(id) ? ' class="rare"' : ''}>${met ? MOBS[id].icon : '❔'}</i><span>${met ? MOBS[id].name : '???'}</span>${met ? `<span class="kills">${md ? md[2] : ''} ×${killsOf(S, id)}</span>` : ''}</button>`; }).join('');
   $('mobGrid').querySelectorAll('[data-mob]').forEach(b => b.onclick = () => { mobPick = b.dataset.mob; renderMobDex(); });
-  $('mobDetail').textContent = !mobPick ? '몹은 나쁜 습관이 변한 몬스터예요. 튼튼 스팟에서 만나요.' : have.has(mobPick) ? `${MOBS[mobPick].name} · ${MOBS[mobPick].habit}` : '아직 못 만났어요. 학교 곳곳의 스팟을 찾아가 봐요!';
+  $('mobDetail').textContent = !mobPick ? '몹은 나쁜 습관이 변한 몬스터예요. 기숙사 몹을 빼고 모두 만나면 칭호와 한정 방패를 받아요.' : have.has(mobPick) ? mobStory(mobPick) : '아직 못 만났어요. 학교 곳곳의 스팟을 찾아가 봐요!';
 }
 
 /* ---------- 꾸미기 상점 (코인으로 사고, 보관함에서 쓰기·벗기) ---------- */
 let shopCat = 'hat';
 const shopCtx = $('shopCv').getContext('2d');
-const BUY_FAIL = { coins: '코인이 모자라요. 오늘의 퀘스트로 모아 봐요!', owned: '이미 가지고 있어요.', limited: '기념일에만 받을 수 있어요.', unknown: '없는 아이템이에요.' };
+const BUY_FAIL = { coins: '코인이 모자라요. 오늘의 퀘스트로 모아 봐요!', owned: '이미 가지고 있어요.', limited: '기념일이나 도전 선물로만 받을 수 있어요.', unknown: '없는 아이템이에요.' };
 function renderShop() {
   const I = S.items, wear = I.wear;
   $('shopCoins').textContent = `🪙 ${S.coins || 0}`;
@@ -535,8 +585,8 @@ function renderShop() {
     const act = on ? `<button class="btn ghost small" data-off="${it.category}">벗기</button>`
       : own ? `<button class="btn small" data-wear="${it.id}">쓰기</button>`
       : `<button class="btn small" data-buy="${it.id}"${(S.coins || 0) < it.price ? ' disabled' : ''}>🪙 ${it.price}</button>`;
-    return `<div class="shopi${on ? ' on' : ''}">${icon}<span class="sname">${esc(it.name)}${it.limited ? ' <em>기념일 선물</em>' : own ? ' <em>보관함</em>' : ''}</span>${act}</div>`;
-  }).join('') + (locked ? `<p class="hint">🎁 기념일에만 받는 한정 꾸미기 ${locked}개가 더 있어요.</p>` : '');
+    return `<div class="shopi${on ? ' on' : ''}">${icon}<span class="sname">${esc(it.name)}${it.limited ? ' <em>한정 선물</em>' : own ? ' <em>보관함</em>' : ''}</span>${act}</div>`;
+  }).join('') + (locked ? `<p class="hint">🎁 기념일이나 도전으로만 받는 한정 꾸미기 ${locked}개가 더 있어요.</p>` : '');
   $('shopList').querySelectorAll('[data-buy]').forEach(b => twoTap(b, () => {
     const r = buyItem(S, b.dataset.buy);
     if (!r.ok) { toast(BUY_FAIL[r.reason]); renderShop(); return; }
