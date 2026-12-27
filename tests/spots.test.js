@@ -39,7 +39,7 @@ describe('몹이 나타나는 곳 (무작위)', () => {
     const S = who(7), a = wildSpots(S, d, 590, opt);
     expect(a.length).toBe(WILD.count); expect(a).not.toContain('dorm'); expect(wildSpots(S, d, 599, opt)).toEqual(a);
     expect(wildSpots(S, d, 600, opt)).toEqual([]); expect(wildSpots(S, d, 1210, opt)).toEqual(['dorm']);
-    expect(wildSpots(S, '2026-12-26', 600, opt)).toEqual(['field']);
+    const sat = wildSpots(S, '2026-12-26', 600, opt); expect(sat).toHaveLength(WILD.count); expect(sat).not.toContain('dorm');
   });
   it('학생마다 · 시간마다 달라서 한곳에 몰리지 않음', () => {
     const n = {}; let moved = 0;
@@ -152,10 +152,10 @@ describe('여는 시간', () => {
     expect(isOpen(of('dorm'), wed, t(19, 30), opt)).toBe(true);
     expect(spotTimes(of('gym'), wed, opt).map(x => x[0])).toEqual(['09:50', '10:50', '12:50']);
   });
-  it('주말·방학·공휴일은 운동장만', () => {
+  it('주말·방학·공휴일은 정한 곳만 휴일 시간에', () => {
     ['2026-12-26', '2026-12-27', '2027-01-06', '2026-12-25'].forEach(d => {
-      expect(isOpen(of('field'), d, t(10, 0), opt)).toBe(true);
-      expect(spotTimes(of('gym'), d, opt)).toEqual([]); expect(spotTimes(of('dorm'), d, opt)).toEqual([]);
+      expect(isOpen(of('field'), d, t(10, 0), opt)).toBe(true); expect(isOpen(of('field'), d, t(18, 0), opt)).toBe(false);
+      expect(spotTimes(of('gym'), d, opt)).toEqual([['09:00', '17:00']]); expect(spotTimes(of('dorm'), d, opt)).toEqual([]);
     });
   });
   it('빈칸이면 닫힘 · 학생 버튼도 숨김', () => {
@@ -195,11 +195,13 @@ describe('맨몸운동 미션', () => {
 
 describe('우리 학교 여는 날 · 시각', () => {
   const of = id => SPOTS.find(s => s.id === id), g = d => spotTimes(of('gym'), d).length;
-  it('2027-03-02 부터, 방학식 날까지 열고 방학 · 공휴일 · 주말은 닫음', () => {
+  it('2027-03-02 부터 하루 종일, 주말 · 방학에도 엶. 기숙사는 QR 로만', () => {
     expect(spotsReady('2027-03-01')).toBe(false); expect(spotsReady('2027-03-02')).toBe(true);
-    ['2027-03-02', '2027-07-20', '2027-08-09', '2027-12-31'].forEach(d => expect(g(d), d).toBe(6));
-    ['2026-12-28', '2027-03-01', '2027-03-06', '2027-05-05', '2027-07-19', '2027-07-21', '2027-08-08', '2027-09-15', '2028-01-03', '2028-02-29'].forEach(d => expect(g(d), d).toBe(0));
-    expect(isOpen(of('gym'), '2027-03-02', 12 * 60 + 30)).toBe(true); expect(isOpen(of('gym'), '2027-03-02', 9 * 60)).toBe(false);
+    ['2026-12-28', '2027-03-01'].forEach(d => expect(g(d), d).toBe(0));
+    ['2027-03-02', '2027-03-06', '2027-05-05', '2027-07-25', '2028-01-03'].forEach(d => {
+      expect(g(d), d).toBe(1); expect(isOpen(of('dorm'), d, 720), d).toBe(false);
+      [0, 540, 1439].forEach(m => { expect(isOpen(of('gym'), d, m), d).toBe(true); expect(wildSpots({ logs: {}, luck: 7 }, d, m), d).toHaveLength(WILD.count); });
+    });
   });
   it('여는 날 전에도 선생님이 띄운 몹은 나옴', () => expect(spotTimes(of('gym'), '2026-12-28', { rule: { spots: ['gym'], start: 600, end: 660 } })).toEqual([['10:00', '11:00']]));
 });

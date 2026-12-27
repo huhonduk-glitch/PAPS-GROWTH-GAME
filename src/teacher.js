@@ -120,7 +120,7 @@ function readSpawn() {
   const count = num('srCount'), regen = num('srRegen'), users = num('srUsers'), cap = num('srCap'), len = num('srMin'), from = todayKey(0), until = $('srUntil').value;
   if (!spawn.spots.size) return { err: '나올 장소를 하나 이상 골라 주세요.' };
   if (!(count >= 1 && count <= 7)) return { err: '한 번에 몇 곳은 1~7로 적어 주세요.' };
-  if (!(regen >= 0 && regen <= 120)) return { err: '몇 분마다는 0~120으로 적어 주세요 (0은 여는 시간마다).' };
+  if (!(regen >= 0 && regen <= 120)) return { err: '몇 분마다는 0~120으로 적어 주세요 (0은 하루 한 번).' };
   if (!(users >= 1 && cap >= 1)) return { err: '학생 수와 최대 인원을 1 이상으로 적어 주세요.' };
   if (!(len >= 0 && len <= 240)) return { err: '지금부터 몇 분은 0~240으로 적어 주세요.' };
   if (!(until >= from)) return { err: '며칠까지를 오늘이나 그 뒤로 골라 주세요.' };
@@ -135,10 +135,10 @@ function renderSpawn() {
   const { rule: r, err, users, cap } = readSpawn();
   $('srSum').classList.toggle('warn', !!err);
   if (err) { $('srSum').textContent = err; return; }
-  const each = Math.ceil(users / r.waves / r.spots.length), when = r.regen ? `${r.regen}분마다` : '여는 시간마다';
+  const each = Math.ceil(users / r.waves / r.spots.length), when = r.regen ? `${r.regen}분마다` : '하루 한 번';
   $('srSum').textContent = `${r.fixed ? `고른 ${r.spots.length}곳에 모두에게` : `${r.spots.length}곳 가운데 학생마다 ${Math.min(r.count, r.spots.length)}곳에`} ${when} 나와요. `
     + (r.waves > 1 ? `학생이 많아서 ${r.waves}팀으로 나눠 ${when} 번갈아 나와요. ` : '') + `골고루 흩어지면 한곳에 ${each}명쯤 모여요.`
-    + (each > cap ? ` 정한 ${cap}명보다 많아요. 장소를 늘려 주세요.` : '') + (r.end ? ` 매일 ${fromMin(r.start)}~${fromMin(r.end)}에 열려요.` : ' 원래 여는 시간에 열려요.');
+    + (each > cap ? ` 정한 ${cap}명보다 많아요. 장소를 늘려 주세요.` : '') + (r.end ? ` 매일 ${fromMin(r.start)}~${fromMin(r.end)}에 열려요.` : ' 하루 종일 열려요.');
 }
 const applyHere = detail => document.dispatchEvent(new CustomEvent('spotrule', { detail }));
 function initSpawn() {
