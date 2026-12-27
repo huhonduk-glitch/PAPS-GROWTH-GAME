@@ -163,7 +163,7 @@
     <div class="btns"><a class="btn" id="albumSave" download="튼튼앨범.png" hidden>그림 저장</a><button class="btn ghost" data-close>닫기</button></div>
   </section>
 
-  <!-- 튼튼 스팟: 여는 시간을 채웠거나 ?demo 일 때만 버튼이 보임 -->
+  <!-- 튼튼 스팟: 여는 날(OPEN_FROM)이 됐거나 ?demo 일 때만 버튼이 보임 -->
   <section class="card" id="spotPanel" hidden>
     <h2>📍 튼튼 스팟</h2>
     <p class="hint" id="spotSchool"></p>
@@ -174,7 +174,7 @@
     <div class="spotmap" id="spotMap"><canvas id="mapCv" aria-hidden="true"></canvas><div id="mapPins"></div></div>
     <p class="hint" id="spotNext"></p>
     <p class="hint">❗ 가 뜬 곳에 몹이 숨어 있어요. 누르고 걸어가요. 자리는 시간마다 바뀌고 친구와 달라요. 위쪽이 북쪽이에요.</p>
-    <details class="rule"><summary>스팟 목록 · 여는 시간</summary><div class="spotlist" id="spotList"></div></details>
+    <details class="rule"><summary>스팟 목록</summary><div class="spotlist" id="spotList"></div></details>
     <p class="note">[도착했어요]를 누르면 학교 안인지 보려고 위치를 <b>한 번만</b> 확인하고 바로 버려요. 운동장 걷기를 고르면 걷는 동안만 거리를 재고 버려요. 저장하거나 보내지 않아요. 위치를 허용하지 않아도 다른 미션으로 똑같이 할 수 있어요.</p>
     <div class="btns"><button class="btn ghost" data-close>닫기</button></div>
   </section>
@@ -224,7 +224,7 @@
     <details class="rule" id="spotRule" hidden><summary>튼튼 스팟</summary>
       <p class="hint">학교 곳곳에 나쁜 습관 몬스터가 무작위로 나타나요. 지도에서 ❗를 누르고 걸어가 [도착했어요]를 눌러요. 운동 미션을 하고 [했어요!]를 누르면 물리쳐요. 능력치가 높으면 미션이 조금 짧아져요.</p>
       <p class="hint">스팟마다 하루 한 번 코인 +2와 경험치 +3, 체육관 보스는 코인 +4와 경험치 +5, 기숙사는 코인 +4예요. 스팟 경험치는 하루 10까지예요.</p>
-      <p class="hint">쉬는 시간·점심시간·방과후처럼 정해진 시간에만 열려요. 뛰어가지 말고 걸어가요.</p>
+      <p class="hint">학교 안에서 언제나 나와요. 수업 시간에는 하지 않아요. 뛰어가지 말고 걸어가요.</p>
     </details>
     <div class="btns" id="demo" hidden>
       <button class="btn ghost small" id="bNext">체험용: 하루 넘기기</button>
@@ -260,7 +260,7 @@
       <label>몇 분마다 새로<input id="srRegen" type="number" inputmode="numeric" min="0" max="120" value="10"></label>
       <label>함께하는 학생 수<input id="srUsers" type="number" inputmode="numeric" min="1" max="5000" value="30"></label>
       <label>한곳 최대 인원<input id="srCap" type="number" inputmode="numeric" min="1" max="500" value="15"></label>
-      <label>지금부터 몇 분 (0 = 원래 여는 시간)<input id="srMin" type="number" inputmode="numeric" min="0" max="240" value="50"></label>
+      <label>지금부터 몇 분 (0 = 하루 종일)<input id="srMin" type="number" inputmode="numeric" min="0" max="240" value="50"></label>
       <label>며칠까지<input id="srUntil" type="date"></label>
     </div>
     <p class="note" id="srSum" aria-live="polite"></p>
