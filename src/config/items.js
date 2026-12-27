@@ -38,5 +38,6 @@ export const ITEMS = [
   { id: 'season_sprout', name: '시즌 새싹', category: 'prop', price: null, icon: '🌱', limited: true },
   { id: 'season_clover', name: '시즌 네잎클로버', category: 'prop', price: null, icon: '🍀', limited: true },
   { id: 'season_rocket', name: '시즌 로켓', category: 'prop', price: null, icon: '🚀', limited: true },
+  { id: 'mob_shield', name: '습관 지킴이 방패', category: 'prop', price: null, icon: '🛡️', limited: true }, // 몹 도감을 채우면
   { id: 'season_rainbow', name: '시즌 무지개 배경', category: 'bg', price: null, icon: '🌈', color: [206, 196, 246], limited: true },
 ];

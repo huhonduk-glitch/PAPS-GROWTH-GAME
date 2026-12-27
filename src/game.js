@@ -6,6 +6,7 @@ import {
   ANNIVERSARY_DAYS, STREAK_ANNIVERSARY_DAYS, ANNIVERSARY_GIFTS, COMEBACK_DAYS,
 } from './config/game.js';
 import { QUESTS, QUEST_CATEGORIES } from './config/quests.js';
+import { DEX_REWARD } from './config/spots.js';
 import { ITEMS } from './config/items.js';
 import { DIALOGUES } from './config/dialogues.js';
 import { STAGE_LABEL, LINE_TRAIT, DEX_TEXT } from './config/dex.js';
@@ -201,9 +202,9 @@ export function newState(pet, today, offset = 0) {
   };
 }
 
-/** 처음부터 다시 시작할 때 남기는 것: 도감(몹 도감 포함) · 꾸미기 아이템(쓰던 것 포함) · 코인. 튼튼몬·경험치·기록은 새로 */
+/** 처음부터 다시 시작할 때 남기는 것: 도감(몹 도감 · 메달 포함) · 꾸미기 아이템(쓰던 것 포함) · 코인. 튼튼몬·경험치·기록은 새로 */
 export function keepOnRestart(S) {
-  return S ? { coins: S.coins || 0, dex: [...(S.dex || [])], mobs: [...(S.mobs || [])], items: JSON.parse(JSON.stringify(S.items || emptyItems())), ...(S.best ? { best: S.best } : {}) } : null;
+  return S ? { coins: S.coins || 0, dex: [...(S.dex || [])], mobs: [...(S.mobs || [])], items: JSON.parse(JSON.stringify(S.items || emptyItems())), ...(S.best ? { best: S.best } : {}), ...(S.kills ? { kills: { ...S.kills } } : {}), ...(S.shiny ? { shiny: [...S.shiny] } : {}), ...((S.titles || []).includes(DEX_REWARD.title) ? { titles: [DEX_REWARD.title] } : {}) } : null;
 }
 /** 새 알 상태에 남긴 것을 옮겨 담는다 (도감은 합침) */
 export function applyKeep(S, keep) {
@@ -212,6 +213,7 @@ export function applyKeep(S, keep) {
   S.dex = [...new Set([...(keep.dex || []), ...(S.dex || [])])];
   if (keep.mobs && keep.mobs.length) S.mobs = [...new Set([...keep.mobs, ...(S.mobs || [])])];
   if (keep.best) S.best = keep.best;
+  ['kills', 'shiny', 'titles'].forEach(k => { if (keep[k]) S[k] = keep[k]; }); // 몹 메달 · 희귀 몹 · 도감 칭호
   S.items = { owned: [...((keep.items && keep.items.owned) || [])], wear: { ...((keep.items && keep.items.wear) || {}) } };
   return S;
 }

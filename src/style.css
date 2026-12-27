@@ -233,3 +233,5 @@ a.btn{text-decoration:none;text-align:center}
 .badges .dexcell{cursor:default}
 #srSum.warn{color:var(--warn)}
 .hint.count{font-size:1.25rem;color:var(--ink);font-variant-numeric:tabular-nums}
+.rare{filter:drop-shadow(0 0 6px gold) drop-shadow(0 0 14px orange)}
+.kills{font-size:.75rem}

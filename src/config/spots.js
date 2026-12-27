@@ -25,11 +25,12 @@ export const MOBS = {
 
 /**
  * 맨몸운동 미션. 장소의 원래 미션 옆에 BODY_PICK 개가 학생마다 · 날마다 · 장소마다 무작위로 더 나온다. 여기에 줄을 더하면 바로 나온다.
+ * motion: 휴대폰 움직임으로 횟수를 셈 (MOTION 의 이름)
  * at: 'stand' 서서 (급식실 빼고 어디서나) · 'floor' 손이나 등을 바닥에 대는 것 (체육관 · 기숙사만) · 'jump' 뛰는 것 (운동장 · 체육관만)
  */
 export const BODY_MISSIONS = [
-  { at: 'stand', stat: 'strength', text: '스쿼트 15번', easy: '스쿼트 12번' },
-  { at: 'stand', stat: 'strength', text: '스쿼트 20번', easy: '스쿼트 15번' },
+  { at: 'stand', stat: 'strength', text: '스쿼트 15번', easy: '스쿼트 12번', motion: 'squat' },
+  { at: 'stand', stat: 'strength', text: '스쿼트 20번', easy: '스쿼트 15번', motion: 'squat' },
   { at: 'stand', stat: 'strength', text: '한 발 앞으로 내디뎌 무릎 굽히기(런지) 양쪽 10번씩', easy: '한 발 앞으로 내디뎌 무릎 굽히기(런지) 양쪽 7번씩' },
   { at: 'stand', stat: 'strength', text: '벽에 손 짚고 서서 팔굽혀펴기 15번', easy: '벽에 손 짚고 서서 팔굽혀펴기 12번' },
   { at: 'stand', stat: 'strength', text: '벽에 등 대고 무릎 굽혀 앉아 30초 버티기', easy: '벽에 등 대고 무릎 굽혀 앉아 20초 버티기' },
@@ -44,11 +45,20 @@ export const BODY_MISSIONS = [
   { at: 'floor', stat: 'strength', text: '윗몸말아올리기 15번', easy: '윗몸말아올리기 10번' },
   { at: 'floor', stat: 'strength', text: '누워서 무릎 세우고 엉덩이 들기 15번', easy: '누워서 무릎 세우고 엉덩이 들기 12번' },
   { at: 'floor', stat: 'flex', text: '엎드려 팔다리 들고 10초 버티기 3번', easy: '엎드려 팔다리 들고 10초 버티기 2번' },
-  { at: 'jump', stat: 'cardio', text: '팔 벌려 뛰기 30번', easy: '팔 벌려 뛰기 20번' },
+  { at: 'jump', stat: 'cardio', text: '팔 벌려 뛰기 30번', easy: '팔 벌려 뛰기 20번', motion: 'jack' },
   { at: 'jump', stat: 'cardio', text: '제자리에서 가볍게 뛰기 40초', easy: '제자리에서 가볍게 뛰기 30초' },
-  { at: 'jump', stat: 'power', text: '스쿼트하고 가볍게 뛰어오르기 10번', easy: '스쿼트하고 가볍게 뛰어오르기 7번' },
+  { at: 'jump', stat: 'power', text: '스쿼트하고 가볍게 뛰어오르기 10번', easy: '스쿼트하고 가볍게 뛰어오르기 7번', motion: 'hop' },
 ];
 export const BODY_PICK = 2;
+/**
+ * 움직임으로 세는 기준 (m/s², 가만히 있을 때와의 차이). ★ 실제 휴대폰으로 맞출 곳 ★ 너무 안 세지면 low · high 를 0 에 가깝게, 너무 많이 세지면 멀게.
+ * low 아래로 갔다가 high 위로 오면 한 번. gap: 두 번 사이 최소 시간(ms) · smooth: 흔들림 고르기(초) · per: 몇 번 튀면 1회인가 (팔 벌려 뛰기는 벌릴 때 · 모을 때)
+ */
+export const MOTION = {
+  squat: { low: -0.6, high: 0.6, gap: 900, smooth: 0.12, per: 1, how: '휴대폰을 두 손으로 가슴에 붙이고 해요' },
+  jack: { low: -5, high: 5, gap: 250, smooth: 0.02, per: 2, how: '휴대폰을 손에 꼭 쥐거나 주머니에 넣고 해요' },
+  hop: { low: -5, high: 5, gap: 900, smooth: 0.02, per: 1, how: '휴대폰을 두 손으로 가슴에 붙이고 해요' },
+};
 /** 장소마다 할 수 있는 맨몸운동. 급식실은 먹는 곳이라 없음 */
 export const BODY_AT = { field: ['stand', 'jump'], gym: ['stand', 'floor', 'jump'], main: ['stand'], annex_a: ['stand'], annex_b: ['stand'], dorm: ['stand', 'floor'] };
 
@@ -80,16 +90,24 @@ export const SPOTS = [
  * 빈칸([])이면 그 시간대에는 열리지 않는다. 쓰는 모양: [['12:50', '13:40']] — 쉬는 시간처럼 여러 번이면 여러 개.
  */
 export const OPEN_TIMES = {
-  break: [],  // 쉬는 시간
-  lunch: [],  // 점심시간
-  after: [],  // 방과후
+  // 쉬는 시간 · 점심: 컴시간 공개 일과시간(2026-10-26, 1교시 08:20 · 5교시 13:20 · 한 시간 간격)에서 50분 수업으로 계산
+  break: [['09:10', '09:20'], ['10:10', '10:20'], ['11:10', '11:20'], ['14:10', '14:20'], ['15:10', '15:20']],
+  lunch: [['12:10', '13:20']],
+  after: [],  // 방과후 (끝나는 시각을 아직 모름)
   dorm: [],   // 기숙사 저녁 자율 시간 (점호·취침 전까지)
   holiday: [], // 주말·방학·공휴일 (HOLIDAY_SPOTS 만)
 };
 /** 주말·방학에도 여는 스팟 id */
 export const HOLIDAY_SPOTS = ['field'];
 /** 방학·공휴일 [시작, 끝] (주말은 저절로). ★ 선생님이 채울 곳 ★ 예: ['2027-01-01', '2027-02-28'] */
-export const HOLIDAYS = [];
+export const HOLIDAYS = [
+  // 2027 평일 공휴일 (한국천문연구원 2027년 월력요항)
+  ['2027-05-03'], ['2027-05-05'], ['2027-05-13'], ['2027-07-19'], ['2027-08-16'], ['2027-09-14', '2027-09-16'], ['2027-10-04'], ['2027-10-11'], ['2027-12-27'],
+  // 방학 (선생님 2026-12-27: 7/20 여름방학식 · 8/9 개학 · 12/31 겨울방학식). 방학식 날까지는 엶
+  ['2027-07-21', '2027-08-08'], ['2028-01-01', '2028-02-29'],
+];
+/** 이날부터 학생 화면에 스팟이 열림. 그 전에는 '몹 띄우기 QR' 로만 */
+export const OPEN_FROM = '2027-03-02';
 
 /**
  * 몹이 나타나는 기본 규칙. 선생님이 '몹 띄우기 QR' 을 만들면 정한 날까지 그 규칙을 대신 쓴다.
@@ -109,6 +127,12 @@ export const TRUST_ERROR_M = 100;
 /* ---------- 보상 (같은 스팟은 하루 한 번) ---------- */
 /** 기숙사는 통학생과 차이가 나지 않게 경험치 없이 코인만 */
 export const SPOT_REWARD = { spot: { coin: 2, xp: 3 }, boss: { coin: 4, xp: 5 }, dorm: { coin: 4, xp: 0 } };
+/** 같은 몹을 물리친 횟수로 받는 메달 [횟수, 이름, 그림, 코인]. 보스는 네 주에 한 주만 나와서 적게 */
+export const MEDALS = { mob: [[5, '동메달', '🥉', 5], [15, '은메달', '🥈', 10], [30, '금메달', '🥇', 20]], boss: [[2, '동메달', '🥉', 5], [5, '은메달', '🥈', 10], [10, '금메달', '🥇', 20]] };
+/** 반짝이는 희귀 몹: 평균 RARE_ONE_IN 번에 한 번, 코인 RARE_COIN 배. 미션은 같음 */
+export const RARE_ONE_IN = 12, RARE_COIN = 3;
+/** 몹 도감을 채우면 받는 칭호와 한정 아이템 (기숙사 몹은 통학생이 못 만나므로 빼고 셈) */
+export const DEX_REWARD = { title: '습관 지킴이', item: 'mob_shield', coin: 30 };
 export const SPOT_DAILY_XP_MAX = 10;  // 스팟으로 하루에 얻는 경험치 상한 (코인은 상한 없음)
 export const SPOT_EASY_STAT = 75;     // 능력치가 이 이상이면 짧은 미션 (보상은 같음)
 

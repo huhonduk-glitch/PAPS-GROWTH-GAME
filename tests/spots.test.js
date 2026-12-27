@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { SPOTS, MOBS, WEEKLY_BOSSES, OPEN_TIMES, HOLIDAY_SPOTS, SPOT_REWARD, SPOT_DAILY_XP_MAX, WILD, BODY_MISSIONS, BODY_PICK, BODY_AT } from '../src/config/spots.js';
+import { SPOTS, MOBS, WEEKLY_BOSSES, OPEN_TIMES, HOLIDAY_SPOTS, SPOT_REWARD, SPOT_DAILY_XP_MAX, DEX_REWARD, MOTION, OPEN_FROM, WILD, BODY_MISSIONS, BODY_PICK, BODY_AT } from '../src/config/spots.js';
 import {
-  missionsFor, missionTime, wildSpots, nextWild, crowdWaves, makeRuleQr, readRuleQr, ruleOn, emptyAreas, addPoint, makeSchoolCode, readSchoolCode, distanceTo, placeCheck,
+  missionsFor, missionTime, missionReps, repCounter, isRare, killsOf, medalOf, dexFull, wildSpots, nextWild, crowdWaves, makeRuleQr, readRuleQr, ruleOn, emptyAreas, addPoint, makeSchoolCode, readSchoolCode, distanceTo, placeCheck,
   spotTimes, isOpen, spotsReady, encounter, openSpot, openedToday,
   isEasy, beatSpot, beatenToday, lapGoal, addWalk,
 } from '../src/spots.js';
@@ -33,7 +33,7 @@ describe('스팟 목록', () => {
 });
 
 describe('몹이 나타나는 곳 (무작위)', () => {
-  const d = '2026-12-23', opt = { times: { break: [['09:50', '10:00'], ['10:50', '11:00']], lunch: [], after: [], dorm: [['20:00', '21:00']], holiday: [['09:00', '17:00']] }, holidays: [] };
+  const d = '2026-12-23', opt = { from: '', times: { break: [['09:50', '10:00'], ['10:50', '11:00']], lunch: [], after: [], dorm: [['20:00', '21:00']], holiday: [['09:00', '17:00']] }, holidays: [] };
   const who = luck => Object.assign(newState(newPet('튼튼이', statsFromInputs({ cardio: 3, strength: 3, flex: 3, power: 3, height: 160 }), d), d, 0), { luck });
   it('여는 시간에만, 두 곳, 같은 시간에는 그대로', () => {
     const S = who(7), a = wildSpots(S, d, 590, opt);
@@ -48,7 +48,7 @@ describe('몹이 나타나는 곳 (무작위)', () => {
     expect(moved).toBeGreaterThan(500);
   });
   it('물리친 자리는 비고, 정한 시간이 지나면 다른 곳에 새로 나옴', () => {
-    const long = { times: { ...opt.times, break: [], dorm: [], lunch: [['12:00', '12:50']] }, holidays: [] }, S = who(7), a = wildSpots(S, d, 720, long);
+    const long = { from: '', times: { ...opt.times, break: [], dorm: [], lunch: [['12:00', '12:50']] }, holidays: [] }, S = who(7), a = wildSpots(S, d, 720, long);
     openSpot(S, d, a[0]); expect(wildSpots(S, d, 721, long)).toEqual([a[1]]); expect(nextWild(S, d, 721, long)).toBe(730);
     const b = wildSpots(S, d, 730, long), c = wildSpots(S, d, 740, long);
     expect(new Set([...a, ...b, ...c]).size).toBe(6); // 30분이면 여섯 곳을 모두 돎
@@ -141,7 +141,7 @@ describe('학교 안 확인', () => {
 });
 
 describe('여는 시간', () => {
-  const opt = { times: { break: [['10:50', '11:00'], ['09:50', '10:00']], lunch: [['12:50', '13:40']], after: [], dorm: [['19:00', '21:00']], holiday: [['09:00', '17:00']] }, holidays: [['2027-01-01', '2027-02-28'], ['2026-12-25']] };
+  const opt = { from: '', times: { break: [['10:50', '11:00'], ['09:50', '10:00']], lunch: [['12:50', '13:40']], after: [], dorm: [['19:00', '21:00']], holiday: [['09:00', '17:00']] }, holidays: [['2027-01-01', '2027-02-28'], ['2026-12-25']] };
   const of = id => SPOTS.find(s => s.id === id), t = (h, m) => h * 60 + m;
   it('쉬는 시간·점심만 열리고 수업 시간에는 닫힘', () => {
     const wed = '2026-12-23';
@@ -160,8 +160,8 @@ describe('여는 시간', () => {
   });
   it('빈칸이면 닫힘 · 학생 버튼도 숨김', () => {
     const none = { break: [], lunch: [], after: [], dorm: [], holiday: [] };
-    expect(isOpen(of('field'), '2026-12-23', t(12, 0), { times: none, holidays: [] })).toBe(false);
-    expect(spotsReady(none)).toBe(false); expect(spotsReady(opt.times)).toBe(true);
+    expect(isOpen(of('field'), '2026-12-23', t(12, 0), { from: '', times: none, holidays: [] })).toBe(false);
+    expect(spotsReady('2027-03-02', none)).toBe(false); expect(spotsReady('2027-03-02', opt.times)).toBe(true);
   });
   it('채운 시각은 모양이 맞고 시작이 끝보다 앞', () => {
     Object.values(OPEN_TIMES).flat().forEach(([a, b]) => { expect(a).toMatch(/^\d\d:\d\d$/); expect(b).toMatch(/^\d\d:\d\d$/); expect(a < b).toBe(true); });
@@ -190,6 +190,37 @@ describe('맨몸운동 미션', () => {
   it('안전: 뛰는 것은 운동장·체육관만, 바닥 운동은 체육관·기숙사만', () => {
     BODY_MISSIONS.filter(m => m.at !== 'jump').forEach(m => expect(m.text).not.toMatch(/뛰|달리/));
     Object.entries(BODY_AT).forEach(([id, at]) => { if (at.includes('jump')) expect(['field', 'gym']).toContain(id); if (at.includes('floor')) expect(['gym', 'dorm']).toContain(id); });
+  });
+});
+
+describe('우리 학교 여는 날 · 시각', () => {
+  const of = id => SPOTS.find(s => s.id === id), g = d => spotTimes(of('gym'), d).length;
+  it('2027-03-02 부터, 방학식 날까지 열고 방학 · 공휴일 · 주말은 닫음', () => {
+    expect(spotsReady('2027-03-01')).toBe(false); expect(spotsReady('2027-03-02')).toBe(true);
+    ['2027-03-02', '2027-07-20', '2027-08-09', '2027-12-31'].forEach(d => expect(g(d), d).toBe(6));
+    ['2026-12-28', '2027-03-01', '2027-03-06', '2027-05-05', '2027-07-19', '2027-07-21', '2027-08-08', '2027-09-15', '2028-01-03', '2028-02-29'].forEach(d => expect(g(d), d).toBe(0));
+    expect(isOpen(of('gym'), '2027-03-02', 12 * 60 + 30)).toBe(true); expect(isOpen(of('gym'), '2027-03-02', 9 * 60)).toBe(false);
+  });
+  it('여는 날 전에도 선생님이 띄운 몹은 나옴', () => expect(spotTimes(of('gym'), '2026-12-28', { rule: { spots: ['gym'], start: 600, end: 660 } })).toEqual([['10:00', '11:00']]));
+});
+
+describe('횟수 세기', () => {
+  /** 신호 만들기: f(초) = 세로 가속도(m/s²). 60Hz, 작은 떨림 포함 */
+  const run = (kind, sec, f) => { const c = repCounter(kind); let n = 0; for (let i = 0; i <= sec * 60; i++) n = c(Math.max(0, 9.81 + f(i / 60) + Math.sin(i * 7.3) * 0.25), i * 1000 / 60); return n; };
+  const squat = (T, depth = 0.35) => t => -depth / 2 * (2 * Math.PI / T) ** 2 * Math.cos(2 * Math.PI * t / T); // 섰다 앉았다 (높이 = 코사인)
+  const jump = every => t => { const p = t % every; return p < 0.2 ? -9.81 : p < 0.3 ? 14 : 0; };             // 0.2초 떠 있고 내려앉음
+  it('스쿼트: 한 번에 1.5~3초면 거의 그대로 셈', () => [1.5, 2, 3].forEach(T => expect(Math.abs(run('squat', T * 15, squat(T)) - 15), T + '초').toBeLessThanOrEqual(1)));
+  it('팔 벌려 뛰기는 두 번 뛰어 1회, 스쿼트 점프는 한 번 뛰어 1회', () => {
+    expect(run('jack', 30, jump(0.5))).toBeGreaterThanOrEqual(29); expect(run('jack', 30, jump(0.5))).toBeLessThanOrEqual(30);
+    expect(Math.abs(run('hop', 20, jump(2)) - 10)).toBeLessThanOrEqual(1);
+  });
+  it('가만히 들고 있거나 살짝 흔들리면 세지 않음', () => Object.keys(MOTION).forEach(k => { expect(run(k, 30, () => 0), k).toBe(0); expect(run(k, 30, t => 0.4 * Math.sin(2 * Math.PI * t)), k).toBe(0); }));
+  it('세는 미션은 횟수가 있고, 다 세지 않으면 물리칠 수 없음', () => {
+    const list = BODY_MISSIONS.filter(m => m.motion); expect(list.length).toBe(4);
+    list.forEach(m => { expect(MOTION).toHaveProperty(m.motion); expect(missionReps(m, m.easy)).toBeLessThan(missionReps(m, m.text)); expect(missionTime(m.text)).toBe(null); });
+    expect(missionReps(list[0], '스쿼트 15번')).toBe(15); expect(missionReps({ text: '런지 10번' }, '런지 10번')).toBe(0);
+    const d = '2026-12-23', S = newState(newPet('튼튼이', statsFromInputs({ cardio: 3, strength: 3, flex: 3, power: 3, height: 160 }), d), d, 0);
+    openSpot(S, d, 'gym'); expect(beatSpot(S, d, 'gym', list[0])).toEqual({ ok: false, reason: 'count' }); expect(beatSpot(S, d, 'gym', list[0], true).ok).toBe(true);
   });
 });
 
@@ -233,10 +264,27 @@ describe('물리치기', () => {
   it('코인·경험치·몹 도감, 하루 한 번', () => {
     const S = start();
     expect(beatSpot(S, d, 'main', of('main').missions[0])).toEqual({ ok: false, reason: 'closed' }); // QR 을 안 찍음
-    expect(play(S, 'main')).toEqual({ ok: true, ...SPOT_REWARD.spot, grew: false, isNew: true });
+    expect(play(S, 'main')).toEqual({ ok: true, ...SPOT_REWARD.spot, grew: false, isNew: true, rare: false, medal: null, full: false });
     expect(play(S, 'main')).toEqual({ ok: false, reason: 'done' });
     expect(S.coins).toBe(SPOT_REWARD.spot.coin); expect(S.pet.xp).toBe(SPOT_REWARD.spot.xp); expect(S.mobs).toEqual(['elevator']);
     expect(play(S, 'main', '2026-12-24')).toMatchObject({ ok: true, isNew: false });
+  });
+  const days = (from, n) => Array.from({ length: n }, (_, i) => new Date(Date.parse(from) + i * 864e5).toISOString().slice(0, 10));
+  it('같은 몹을 거듭 물리치면 메달, 예전 기록은 1번으로 봄', () => {
+    const S = start(); S.mobs = ['elevator']; expect(killsOf(S, 'elevator')).toBe(1); expect(medalOf(S, 'elevator').next[0]).toBe(5);
+    const got = days('2027-03-02', 30).map(x => play(S, 'main', x)).map(r => r.medal && r.medal[1]);
+    expect(got.filter(Boolean)).toEqual(['동메달', '은메달', '금메달']); expect(got[3]).toBe('동메달'); expect(medalOf(S, 'elevator').next).toBe(null);
+  });
+  it('희귀 몹: 열두 번에 한 번쯤, 코인 3배, 다시 봐도 그대로', () => {
+    const S = start(), all = days('2027-01-01', 1200), hit = all.filter(x => isRare(S, of('main'), x));
+    expect(hit.length).toBeGreaterThan(60); expect(hit.length).toBeLessThan(145); expect(isRare(S, of('main'), hit[0])).toBe(true);
+    expect(play(S, 'main', hit[0])).toMatchObject({ rare: true, coin: SPOT_REWARD.spot.coin * 3 }); expect(S.shiny).toEqual(['elevator']);
+  });
+  it('도감 완성: 기숙사 몹 없이도, 한 번만, 다시 시작해도 남음', () => {
+    const S = start(); S.mobs = Object.keys(MOBS).filter(id => !['elevator', 'allnight'].includes(id)); expect(dexFull(S)).toBe(false);
+    expect(play(S, 'main')).toMatchObject({ full: true, coin: SPOT_REWARD.spot.coin + DEX_REWARD.coin });
+    expect(S.titles).toEqual([DEX_REWARD.title]); expect(S.items.owned).toContain(DEX_REWARD.item); expect(play(S, 'main', '2026-12-24').full).toBe(false);
+    const N = applyKeep(start(), JSON.parse(JSON.stringify(keepOnRestart(S)))); expect(N.titles).toEqual([DEX_REWARD.title]); expect(N.kills.elevator).toBe(2); expect(play(N, 'main').full).toBe(false);
   });
   it('하루 경험치 상한, 코인은 계속', () => {
     const S = start(), r = ['gym', 'main', 'annex_a', 'annex_b', 'field'].map(id => play(S, id));
